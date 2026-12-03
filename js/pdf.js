@@ -45,7 +45,7 @@ export function modeleFrais(form, frais, r, pieces) {
   };
 }
 
-export function modeleAbsences(form, absences, r, pieces) {
+export function modeleAbsences(form, absences, r, pieces, soldes = null) {
   const tri = [...absences].sort((a, b) => a.debut.localeCompare(b.debut) || (a.heureDebut ?? 0) - (b.heureDebut ?? 0));
   let total = 0;
   const lignes = tri.map(a => {
@@ -59,7 +59,10 @@ export function modeleAbsences(form, absences, r, pieces) {
     lignes, totaux: ['Total déclaré'], grandTotal: joursTexte(total),
     encadres: [
       { titre: 'Calcul', paires: [['Journée normale', duree(r.journeeMinutes)], ['Partie de journée', 'heures ÷ journée normale'], ['Précision', '6 décimales']], note: piecesTexte(pieces).trim() },
-      { titre: 'Notes', poids: 2.2, texte: form.notes || '' }],
+      ...(soldes ? [{ titre: 'Soldes de l’année scolaire', paires: [
+        ...soldes.jours.filter(b => b.droit != null).slice(0, 3).map(b => [b.nom, nombre(b.reste, 2) + ' j restants']),
+        ['Banque d’heures', duree(Math.round(soldes.heures.solde))]] }] : []),
+      { titre: 'Notes', poids: soldes ? 1.3 : 2.2, texte: form.notes || '' }],
     interne: ['Reçu le', 'Saisi au système le', 'Par'],
   };
 }

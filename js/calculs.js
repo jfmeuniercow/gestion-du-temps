@@ -13,6 +13,9 @@ export const REGLAGES_DEFAUT = {
   journeeMinutes: 420, debutAnnee: 7,
   maxDejeuner: 2500, maxDiner: 3500, maxSouper: 5500, tauxKm: 0.64, nuiteeProches: 4000,
   codeKilometrage: '', codeDeplacement: '', codeNuitee: '', codeAutres: '',
+  // Banques annuelles (jours; vide = non suivie) et banque d'heures.
+  droitVacances: 20, droitSansSolde: null, droitMaladie: null, droitForceMajeure: null, droitParentale: null,
+  forceMajeureDansMaladie: false, soldeDepartHeures: 0,
 };
 
 export function plafond(cents, repas, r) {
@@ -244,6 +247,63 @@ export function periodeTexte(dates, semaine) {
 
 function addJours(j, n) { const [y, m, dd] = j.split('-').map(Number); const x = new Date(y, m - 1, dd + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
 function moisMaj(j) { const M = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']; return `${M[+j.slice(5, 7) - 1]} ${j.slice(0, 4)}`; }
+
+// ———————————————————————————————— Compteurs (banques)
+
+export function bornesAnnee(a, debut) {
+  const d = `${a}-${String(debut).padStart(2, '0')}-01`;
+  const f = new Date(a + 1, debut - 1, 0);
+  return [d, `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`];
+}
+
+/** Crédit d'une semaine à la banque d'heures : taux simple moins les reprises, plus l'excédent × 1,5. */
+function semaines(r) {
+  const parSemaine = {};
+  for (const t of r.travail) (parSemaine[dimanche(t.jour) || t.jour] ??= []).push(t);
+  return Object.entries(parSemaine).map(([dim, rows]) => {
+    const c = calculerTemps(rows);
+    return { dimanche: dim, credit: c.simple + c.excedent * 1.5, gagne: c.simple + c.excedent * 1.5 + rows.filter(t => t.reprise).reduce((s, t) => s + minutesTravail(t), 0), repris: rows.filter(t => t.reprise).reduce((s, t) => s + minutesTravail(t), 0) };
+  });
+}
+
+/** Les compteurs d'une année scolaire : banque d'heures (minutes) et banques de jours. */
+export function compteurs(r, g, annee) {
+  const [d, f] = bornesAnnee(annee, g.debutAnnee), dans = j => d <= j && j <= f, avant = j => j < d;
+  const sem = semaines(r);
+  const mouv = (filtre) => (r.banque || []).filter(m => filtre(m.jour)).reduce((s, m) => s + (m.genre === 'ajout' ? m.minutes : -m.minutes), 0);
+  const report = (g.soldeDepartHeures || 0) + sem.filter(s => avant(s.dimanche)).reduce((s, x) => s + x.credit, 0) + mouv(avant);
+  const gagne = sem.filter(s => dans(s.dimanche)).reduce((s, x) => s + x.gagne, 0);
+  const repris = sem.filter(s => dans(s.dimanche)).reduce((s, x) => s + x.repris, 0);
+  const ajustement = mouv(dans);
+  const heures = { report, gagne, repris, ajustement, solde: report + gagne - repris + ajustement };
+
+  const aujourdhuiJ = aujourdhui();
+  const prise = a => a.prise ?? (a.fin < aujourdhuiJ);
+  const absAnnee = r.absences.filter(a => dans(a.debut));
+  const type = a => {
+    const l = libelleAbsence(a), m = a.motif;
+    if (m === 'Vacances sans solde') return 'sansSolde';
+    if (m === 'Vacances') return 'vacances';
+    if (m === 'Force majeure' || sansAccent(l).includes('force majeur')) return 'forceMajeure';
+    if (m === 'Banque de maladie' || m === 'Maladie') return 'maladie';
+    if (m === 'Responsabilité parentale' || m === 'Responsabilité familiale') return 'parentale';
+    return 'autre';
+  };
+  const banque = (cle, droit, nom) => {
+    const liste = absAnnee.filter(a => type(a) === cle || (cle === 'maladie' && g.forceMajeureDansMaladie && type(a) === 'forceMajeure'));
+    const prevus = liste.reduce((s, a) => s + joursAbsence(a, g.journeeMinutes), 0);
+    const pris = liste.filter(prise).reduce((s, a) => s + joursAbsence(a, g.journeeMinutes), 0);
+    return { cle, nom, droit: droit ?? null, prevus, pris, reste: droit != null ? droit - pris : null, aPlanifier: droit != null ? droit - prevus : null };
+  };
+  const jours = [
+    banque('vacances', g.droitVacances, 'Vacances'),
+    banque('sansSolde', g.droitSansSolde, 'Vacances sans solde'),
+    banque('maladie', g.droitMaladie, g.forceMajeureDansMaladie ? 'Maladie (et force majeure)' : 'Maladie'),
+    ...(g.forceMajeureDansMaladie ? [] : [banque('forceMajeure', g.droitForceMajeure, 'Force majeure')]),
+    banque('parentale', g.droitParentale, 'Responsabilité parentale'),
+  ];
+  return { bornes: [d, f], heures, jours };
+}
 
 /** L'année scolaire d'un jour (sa première année civile). */
 export function anneeScolaire(j, debut) {

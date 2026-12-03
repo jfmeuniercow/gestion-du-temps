@@ -67,7 +67,7 @@ const VOLETS = [
   ['absences', 'Absences', '#9b59d0', '📅'],
   ['frais', 'Réclamations', '#2e9d5b', '🧾'],
 ];
-const OUTILS = [['reglages', 'Réglages', '#7a8794', '⚙'], ['donnees', 'Données et sauvegarde', '#e08a1e', '💾']];
+const OUTILS = [['compteurs', 'Compteurs', '#d9468c', '◔'], ['reglages', 'Réglages', '#7a8794', '⚙'], ['donnees', 'Données et sauvegarde', '#e08a1e', '💾']];
 
 function rendreBarre() {
   const bouton = ([id, nom, coul, sym], actif) =>
@@ -102,6 +102,7 @@ function rendre() {
   const p = $('#principal');
   if (etat.premiere) return rendreAccueil(p);
   if (etat.page === 'reglages') return rendreReglages(p);
+  if (etat.page === 'compteurs') return rendreCompteurs(p);
   if (etat.page === 'donnees') return rendreDonnees(p);
   rendreFormulaires(p);
 }
@@ -178,7 +179,7 @@ function rendreHistorique(f) {
     if (etat.volet === 'absences') return nombre(l.reduce((s, y) => s + C.joursAbsence(y, g.journeeMinutes), 0)) + ' j';
     return argent(l.reduce((s, y) => s + y.cents, 0)) + ' $';
   };
-  return `<div class="carte histo"><h2>Historique</h2>
+  return `${resumeCompteurs(a)}<div class="carte histo"><h2>Historique</h2>
     <div class="annee"><button class="btn" data-action="annee" data-n="-1" aria-label="Année précédente">‹</button><span>Année scolaire ${a}-${a + 1}</span><button class="btn" data-action="annee" data-n="1" aria-label="Année suivante">›</button></div>
     ${liste.length ? liste.map(x => `<button data-action="ouvrir-form" data-id="${x.id}" class="${f && x.id === f.id ? 'actif' : ''}"><span>${e(x.titre)}</span><span class="res">${resume(x)}${x.produit ? ' · PDF le ' + x.produit : ''}</span></button>`).join('') : '<p class="note">Aucun formulaire cette année.</p>'}
   </div>`;
@@ -226,7 +227,7 @@ function rendreAbsences(f) {
     ${rows.map((a, i) => {
       const partie = a.heureDebut != null;
       return `<div class="rangee" data-rangee="${a.id}">${tete('Absence ' + (i + 1), a.id)}
-      ${champ('Type d’absence', `<input list="types-absence" data-id="${a.id}" data-champ="type" value="${e(C.libelleAbsence(a))}">`)}
+      ${champ('Type d’absence', `<input list="types-absence" data-id="${a.id}" data-champ="type" value="${e(C.libelleAbsence(a))}" placeholder="Choisir ou écrire"><select data-type-pour="${a.id}" aria-label="Choisir le type d’absence" class="choix-liste"><option value="">☰</option>${C.TYPES_ABSENCE.map(t => `<option>${e(t)}</option>`).join('')}</select>`)}
       ${champ('Date de début', `<input type="date" data-id="${a.id}" data-champ="debut" value="${a.debut}">`)}
       ${partie ? '' : champ('Date de fin', `<input type="date" data-id="${a.id}" data-champ="fin" value="${a.fin}">`)}
       ${champ('Partie de journée', `<input type="checkbox" data-id="${a.id}" data-champ="partie" ${partie ? 'checked' : ''}>`)}
@@ -353,6 +354,11 @@ function lierSaisie() {
 function saisir(el, fin) {
   const f = formCourant(); if (!f) return;
   if (el.dataset.joindre && fin) return joindre(el);
+  if (el.dataset.typePour && fin) {
+    const x = trouver(el.dataset.typePour);
+    if (el.value) { const [m, d] = C.motifDe(el.value); x.motif = m; x.detail = d; modifier(); rendre(); }
+    return;
+  }
   if (el.dataset.lieu && fin) {
     const l = brouillonFrais(f).find(x => x.ligne === el.dataset.ligne);
     if (el.value) { l[el.dataset.lieu] = el.value; validerFrais(f); modifier(); rendre(); }
@@ -523,6 +529,7 @@ const actions = {
   'importer-image': a => importerImage(a.dataset.quoi),
   'retirer-image': async a => { await S.effacerFichier(a.dataset.quoi + '.png'); etat.donnees.reglages[a.dataset.quoi === 'logo' ? 'aLogo' : 'aSignature'] = false; modifier(); rendre(); },
   'fond-blanc': async () => { await retirerFondBlanc(); },
+  'annee-compteurs': a => { etat.anneeCompteurs = (etat.anneeCompteurs ?? C.anneeScolaire(aujourdhui(), G().debutAnnee)) + +a.dataset.n; rendre(); },
 };
 
 function naviguer(n) {
@@ -585,7 +592,8 @@ async function produire(silence = false) {
   const noms = [];
   if (etat.volet === 'absences') for (const a of lignes) for (const p of a.pieces || []) if (!noms.includes(p)) noms.push(p);
   if (etat.volet === 'frais') for (const l of brouillonFrais(f)) for (const p of l.pieces || []) if (!noms.includes(p)) noms.push(p);
-  const m = etat.volet === 'temps' ? P.modeleTemps(f, lignes, g) : etat.volet === 'absences' ? P.modeleAbsences(f, lignes, g, noms.length) : P.modeleFrais(f, lignes, g, noms.length);
+  const soldes = etat.volet === 'absences' ? C.compteurs(R(), g, anneeCourante()) : null;
+  const m = etat.volet === 'temps' ? P.modeleTemps(f, lignes, g) : etat.volet === 'absences' ? P.modeleAbsences(f, lignes, g, noms.length, soldes) : P.modeleFrais(f, lignes, g, noms.length);
   const annexes = [];
   for (const n of noms) { const b = await S.lireFichier(n, true); if (b) annexes.push({ type: b.type || (n.toLowerCase().endsWith('.pdf') ? 'application/pdf' : n.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'), octets: await octets(b) }); }
   const logo = g.aLogo ? await S.lireFichier('logo.png') : null;
@@ -611,11 +619,58 @@ function planifierApercu(delai = 500) {
   }, delai);
 }
 
+// ———————————————————————————————— Compteurs
+
+const jx = n => nombre(n, 2) + ' j';
+
+/** Les compteurs utiles au formulaire affiché, en une ligne au-dessus de l'historique. */
+function resumeCompteurs(a) {
+  const c = C.compteurs(R(), G(), a);
+  let items = [];
+  if (etat.volet === 'temps') items = [['Banque d’heures', duree(Math.round(c.heures.solde))]];
+  else if (etat.volet === 'absences') items = c.jours.filter(b => b.droit != null).map(b => [b.nom + ' (reste)', jx(b.reste)]);
+  else return '';
+  if (!items.length) return `<div class="carte compteurs-ligne"><span class="note">Inscrivez vos droits annuels dans Réglages › Banques annuelles pour voir vos soldes ici.</span></div>`;
+  return `<div class="carte compteurs-ligne">${items.map(([n, v]) => `<span><span class="note">${e(n)}</span><strong>${v}</strong></span>`).join('')}<button class="lien" data-aller="compteurs">Détails</button></div>`;
+}
+
+function rendreCompteurs(p) {
+  const g = G(), a = etat.anneeCompteurs ?? C.anneeScolaire(aujourdhui(), g.debutAnnee), c = C.compteurs(R(), g, a);
+  const barre = (pris, prevus, droit) => {
+    if (droit == null || droit <= 0) return '';
+    const p1 = Math.min(100, pris / droit * 100), p2 = Math.min(100 - p1, Math.max(0, (prevus - pris) / droit * 100));
+    return `<div class="jauge" role="img" aria-label="${nombre(pris)} jours pris et ${nombre(prevus - pris)} prévus sur ${nombre(droit)}"><span style="width:${p1}%"></span><span class="prevu" style="width:${p2}%"></span></div>`;
+  };
+  const h = c.heures;
+  p.innerHTML = `<div class="entete"><button class="btn" data-action="annee-compteurs" data-n="-1" aria-label="Année précédente">‹</button>
+      <h1>Compteurs · année scolaire ${a}-${a + 1}</h1><button class="btn" data-action="annee-compteurs" data-n="1" aria-label="Année suivante">›</button>
+      <span class="note">du ${jourLong(c.bornes[0])} au ${jourLong(c.bornes[1])}</span></div>
+    <div class="reglages">
+      <div class="carte"><h2>Banque d’heures (temps compensatoire)</h2>
+        <div class="gros">${duree(Math.round(h.solde))}</div>
+        ${champ('Reporté des années précédentes', duree(Math.round(h.report)))}
+        ${champ('Gagné cette année (excédent × 1,5)', duree(Math.round(h.gagne)))}
+        ${champ('Repris cette année', duree(Math.round(h.repris)))}
+        ${h.ajustement ? champ('Ajustements', duree(Math.round(h.ajustement))) : ''}
+        <p class="note">Les 5 premières heures de chaque semaine comptent à taux simple, les suivantes à taux et demi. Les reprises de temps sont retirées.</p></div>
+      ${c.jours.map(b => `<div class="carte"><h2>${e(b.nom)}</h2>
+        ${b.droit == null ? `<p class="note">Banque non suivie. ${b.prevus ? `Inscrit cette année : ${jx(b.prevus)}.` : ''} Inscrivez le droit annuel dans Réglages › Banques annuelles.</p>` : `
+        <div class="gros">${jx(b.reste)} <span class="note">restants</span></div>
+        ${barre(b.pris, b.prevus, b.droit)}
+        ${champ('Droit annuel', jx(b.droit))}
+        ${champ('Pris', jx(b.pris))}
+        ${champ('Prévus (à venir)', jx(b.prevus - b.pris))}
+        ${champ('Reste à planifier', jx(b.aPlanifier))}`}
+      </div>`).join('')}
+    </div>`;
+}
+
 // ———————————————————————————————— Réglages
 
 function rendreReglages(p) {
   const g = G();
   const t = (cle, lab, ph = '') => champ(lab, `<input data-reglage="${cle}" value="${e(g[cle] ?? '')}" placeholder="${e(ph)}">`);
+  const j = (cle, lab) => champ(lab, `<input class="montant" data-reglage="${cle}" data-type="jours" value="${g[cle] != null ? nombre(g[cle], 6) : ''}" placeholder="non suivie"><span class="unite">j</span>`);
   const m = (cle, lab, unite, km = false) => champ(lab, `<input class="montant" data-reglage="${cle}" data-type="${km ? 'nombre' : 'cents'}" value="${km ? nombre(g[cle]) : argent(g[cle])}"><span class="unite">${unite}</span>`);
   p.innerHTML = `<div class="entete"><h1>Réglages</h1></div><div class="reglages">
     <div class="carte"><h2>Employé</h2>${t('nom', 'Nom complet')}${t('matricule', 'Matricule')}${t('corps', 'Corps d’emploi')}${t('fonction', 'Fonction')}${t('lieu', 'Lieu de travail')}${t('service', 'Service')}</div>
@@ -625,6 +680,11 @@ function rendreReglages(p) {
       <div class="ligne"><span>Logo</span><div class="droite">${g.aLogo ? '<span class="logo-apercu" id="logo-apercu"></span><button class="lien" data-action="retirer-image" data-quoi="logo">Retirer</button>' : ''}<button class="btn" data-action="importer-image" data-quoi="logo">${g.aLogo ? 'Remplacer' : 'Importer'}…</button></div></div></div>
     <div class="carte"><h2>Barème des frais</h2>${m('maxDejeuner', 'Déjeuner (maximum)', '$')}${m('maxDiner', 'Dîner (maximum)', '$')}${m('maxSouper', 'Souper (maximum)', '$')}${m('tauxKm', 'Kilométrage', '$/km', true)}${m('nuiteeProches', 'Nuitée chez des proches', '$')}
       <p class="note">Un repas plus cher est remboursé au maximum. Vérifiez ces montants avec votre employeur : ce sont des exemples.</p></div>
+    <div class="carte"><h2>Banques annuelles (compteurs)</h2>
+      ${j('droitVacances', 'Vacances')}${j('droitSansSolde', 'Vacances sans solde')}${j('droitMaladie', 'Maladie')}${j('droitForceMajeure', 'Force majeure')}${j('droitParentale', 'Responsabilité parentale')}
+      ${champ('Force majeure prise dans la banque de maladie', `<input type="checkbox" data-reglage="forceMajeureDansMaladie" data-type="booleen" ${g.forceMajeureDansMaladie ? 'checked' : ''}>`)}
+      ${champ('Banque d’heures : solde de départ', `<input class="montant" data-reglage="soldeDepartHeures" data-type="heures" value="${g.soldeDepartHeures ? nombre(g.soldeDepartHeures / 60) : ''}" placeholder="0"><span class="unite">h</span>`)}
+      <p class="note">Droit annuel en jours, par année scolaire. Laissez vide une banque que vous ne suivez pas. Le solde de départ est celui de la banque d’heures avant vos premières entrées.</p></div>
     <div class="carte"><h2>Codes budgétaires</h2>${t('codeKilometrage', 'Kilométrage')}${t('codeDeplacement', 'Déplacement')}${t('codeNuitee', 'Nuitée')}${t('codeAutres', 'Autres')}</div>
     <div class="carte"><h2>Formulaires</h2>
       ${champ('Journée normale', `<input class="montant" data-reglage="journeeMinutes" data-type="duree" value="${champHeure(g.journeeMinutes)}" type="time">`)}
@@ -643,6 +703,9 @@ function rendreReglages(p) {
     else if (ty === 'nombre') v = lireNombre(v) ?? C.REGLAGES_DEFAUT[k];
     else if (ty === 'duree') v = minutesDe(v) || C.REGLAGES_DEFAUT[k];
     else if (ty === 'entier') v = +v;
+    else if (ty === 'jours') v = lireNombre(v);
+    else if (ty === 'booleen') v = el.checked;
+    else if (ty === 'heures') v = Math.round((lireNombre(v) || 0) * 60);
     else v = v.trim();
     etat.donnees.reglages[k] = v; modifier(); avis('Réglage enregistré.');
   }));
