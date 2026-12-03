@@ -1,7 +1,7 @@
 // Trajet en voiture entre deux adresses et carte du chemin, comme preuve du kilométrage.
 // Services ouverts et gratuits d'OpenStreetMap : Nominatim (adresses), OSRM (trajet), tuiles OSM (carte).
 // Seules les deux adresses du trajet sont envoyées, au moment où l'on clique « Calculer ».
-import { nombre, aujourdhui } from './outils.js?v=20261203152326';
+import { nombre, aujourdhui } from './outils.js?v=20261203154537';
 
 /** Une adresse → coordonnées : Nominatim d'abord, Photon (autre service OSM) en secours. */
 async function lieu(adresse) {
@@ -17,26 +17,49 @@ async function lieu(adresse) {
   throw new Error(`Adresse introuvable : « ${adresse} ». Vérifiez l’orthographe ou ajoutez la ville.`);
 }
 
-/** Le trajet en voiture par tous les points (départ, arrêts, arrivée), ses kilomètres et sa carte. */
-export async function calculer(points, allerRetour = false) {
-  const pts = points.map(p => (p || '').trim()).filter(Boolean);
-  if (pts.length < 2) throw new Error('Inscris le départ et l’arrivée.');
-  const coords = [];
-  for (let i = 0; i < pts.length; i++) {
-    if (i) await new Promise(ok => setTimeout(ok, 1100)); // une recherche par seconde (règle de Nominatim)
-    coords.push(await lieu(pts[i]));
-  }
+async function route(coords) {
   let r;
-  try { r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords.map(c => c.lon + ',' + c.lat).join(';')}?overview=full&geometries=geojson${pts.length === 2 ? '&alternatives=true' : ''}`); }
+  try { r = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords.map(c => c.lon + ',' + c.lat).join(';')}?overview=full&geometries=geojson${coords.length === 2 ? '&alternatives=true' : ''}`); }
   catch { throw new Error('Calcul du trajet indisponible (pas de connexion Internet ?).'); }
   if (!r.ok) throw new Error('Calcul du trajet indisponible pour le moment. Réessayez dans un instant.');
   const j = await r.json();
   if (!j.routes?.length) throw new Error('Aucun trajet en voiture trouvé entre ces adresses.');
-  const route = j.routes.reduce((x, y) => y.distance < x.distance ? y : x);
-  const km = Math.round(route.distance / 100) / 10;
-  const marques = coords.map(c => [c.lon, c.lat]);
-  const carte = await image(route.geometry.coordinates, pts, km, allerRetour, marques);
-  return { km: allerRetour ? Math.round(km * 20) / 10 : km, carte };
+  return j.routes.reduce((x, y) => y.distance < x.distance ? y : x);
+}
+
+/** Le trajet en voiture : l'aller (départ → arrêts de l'aller → arrivée) et, s'il y a lieu, le retour
+ *  (arrivée → arrêts du retour → départ), chacun calculé; les kilomètres s'additionnent. */
+export async function calculer({ depart, arrivee, aller = [], retour = [], allerRetour = false }) {
+  const d = (depart || '').trim(), a = (arrivee || '').trim();
+  if (!d || !a) throw new Error('Inscris le départ et l’arrivée.');
+  const tous = [...new Set([d, ...aller, a, ...(allerRetour ? retour : [])].map(x => x.trim()).filter(Boolean))];
+  const coord = {};
+  for (let i = 0; i < tous.length; i++) {
+    if (i) await new Promise(ok => setTimeout(ok, 1100)); // une recherche par seconde (règle de Nominatim)
+    coord[tous[i]] = await lieu(tous[i]);
+  }
+  const ptsAller = [d, ...aller, a], rAller = await route(ptsAller.map(p => coord[p]));
+  const kmAller = Math.round(rAller.distance / 100) / 10;
+  let ptsRetour = null, rRetour = null, kmRetour = 0;
+  if (allerRetour) {
+    ptsRetour = [a, ...retour, d];
+    rRetour = await route(ptsRetour.map(p => coord[p]));
+    kmRetour = Math.round(rRetour.distance / 100) / 10;
+  }
+  // Repères : A le départ, B l'arrivée, 1, 2… les arrêts (dans leur ordre).
+  const arrets = [...new Set([...aller, ...(allerRetour ? retour : [])])];
+  const marques = [[coord[d], 'A', '#219a4d'], [coord[a], 'B', '#d93333'], ...arrets.map((x, k) => [coord[x], String(k + 1), '#e08a1e'])];
+  const lettre = p => p === d ? 'A' : p === a ? 'B' : String(arrets.indexOf(p) + 1);
+  const chemin = pts => pts.map(lettre).join(' → ');
+  const km = Math.round((kmAller + kmRetour) * 10) / 10;
+  const lignes = allerRetour
+    ? [`Aller-retour en voiture : ${nombre(km, 1)} km`, `Aller ${chemin(ptsAller)} : ${nombre(kmAller, 1)} km   ·   Retour ${chemin(ptsRetour)} : ${nombre(kmRetour, 1)} km`]
+    : [`Itinéraire en voiture : ${nombre(kmAller, 1)} km`, chemin(ptsAller)];
+  const legende = ['A ' + d, ...arrets.map((x, k) => `${k + 1} ${x}`), 'B ' + a].join('   ·   ');
+  const traces = [{ coords: rAller.geometry.coordinates, couleur: '#006bf2' }];
+  if (rRetour) traces.push({ coords: rRetour.geometry.coordinates, couleur: '#8e44ad', pointille: true });
+  const carte = await image(traces, marques.map(([c, t, k]) => [[c.lon, c.lat], t, k]), lignes, legende);
+  return { km, carte, kmAller, kmRetour };
 }
 
 // Web Mercator : longitude/latitude → pixels du monde au zoom z.
@@ -53,9 +76,9 @@ function tuile(z, x, y) {
   });
 }
 
-async function image(coords, pts, km, allerRetour, marques) {
-  const depart = pts[0], arrivee = pts[pts.length - 1];
-  const W = 1200, Hc = 800, bande = 74;
+async function image(traces, marques, lignes, legende) {
+  const W = 1200, Hc = 800, bande = 100;
+  const coords = traces.flatMap(t => t.coords);
   const lons = coords.map(c => c[0]), lats = coords.map(c => c[1]);
   const box = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
   let z = 16;
@@ -76,13 +99,15 @@ async function image(coords, pts, km, allerRetour, marques) {
   await Promise.all(attente);
   const pt = c => { const [x, y] = px(c[0], c[1], z); return [x - ox, y - oy]; };
   g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const [w, coul] of [[9, 'rgba(255,255,255,0.9)'], [5.5, '#006bf2']]) {
-    g.lineWidth = w; g.strokeStyle = coul; g.beginPath();
-    coords.forEach((c, i) => { const [x, y] = pt(c); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-    g.stroke();
+  for (const t of traces) {
+    for (const [w, coul] of [[9, 'rgba(255,255,255,0.9)'], [5.5, t.couleur]]) {
+      g.lineWidth = w; g.strokeStyle = coul; g.setLineDash(t.pointille && w < 9 ? [12, 8] : []); g.beginPath();
+      t.coords.forEach((c, i) => { const [x, y] = pt(c); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+      g.stroke();
+    }
   }
-  const etiquettes = marques.map((c, i) => [c, i === 0 ? 'A' : i === marques.length - 1 ? 'B' : String(i), i === 0 ? '#219a4d' : i === marques.length - 1 ? '#d93333' : '#e08a1e']);
-  for (const [c, lettre, coul] of etiquettes) {
+  g.setLineDash([]);
+  for (const [c, lettre, coul] of marques) {
     const [x, y] = pt(c);
     g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill();
     g.fillStyle = coul; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill();
@@ -91,12 +116,17 @@ async function image(coords, pts, km, allerRetour, marques) {
   g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.font = '11px Helvetica, Arial, sans-serif';
   g.fillStyle = 'rgba(255,255,255,0.8)'; g.fillRect(W - 210, Hc - 18, 210, 18);
   g.fillStyle = '#333'; g.fillText('© contributeurs d’OpenStreetMap', W - 6, Hc - 5);
+  if (traces.length > 1) {
+    g.fillStyle = 'rgba(255,255,255,0.88)'; g.fillRect(10, 10, 230, 50);
+    g.textAlign = 'left'; g.font = 'bold 14px Helvetica, Arial, sans-serif';
+    g.fillStyle = traces[0].couleur; g.fillRect(20, 22, 30, 5); g.fillStyle = '#1c2633'; g.fillText('Aller', 58, 29);
+    g.fillStyle = traces[1].couleur; g.fillRect(20, 42, 12, 5); g.fillRect(38, 42, 12, 5); g.fillStyle = '#1c2633'; g.fillText('Retour', 58, 49);
+  }
   g.fillStyle = '#fff'; g.fillRect(0, Hc, W, bande);
   g.textAlign = 'left'; g.fillStyle = '#1c2633';
-  g.font = 'bold 22px Helvetica, Arial, sans-serif';
-  g.fillText(allerRetour ? `Aller-retour en voiture : 2 × ${nombre(km, 1)} km = ${nombre(km * 2, 1)} km` : `Itinéraire en voiture : ${nombre(km, 1)} km`, 24, Hc + 32);
-  g.font = '15px Helvetica, Arial, sans-serif';
-  const parcours = pts.map((p, i) => `${i === 0 ? 'A' : i === pts.length - 1 ? 'B' : i}  ${p}`).join('   →   ');
-  g.fillText(`${parcours}   ·   OpenStreetMap / OSRM, ${aujourdhui()}`, 24, Hc + 58, W - 48);
+  g.font = 'bold 22px Helvetica, Arial, sans-serif'; g.fillText(lignes[0], 24, Hc + 30, W - 48);
+  g.font = '15px Helvetica, Arial, sans-serif'; g.fillText(lignes[1], 24, Hc + 56, W - 48);
+  g.font = '13px Helvetica, Arial, sans-serif'; g.fillStyle = '#4a5866';
+  g.fillText(`${legende}   ·   OpenStreetMap / OSRM, ${aujourdhui()}`, 24, Hc + 82, W - 48);
   return new Promise(ok => cv.toBlob(ok, 'image/png'));
 }

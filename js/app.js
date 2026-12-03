@@ -1,11 +1,11 @@
 // Gestion du temps (web) : temps compensatoire, absences et réclamations, en formulaires.
 // Les données restent sur l'ordinateur : un dossier choisi (Chrome, Edge) et une copie dans ce navigateur.
-import * as S from './stockage.js?v=20261203152326';
-import * as C from './calculs.js?v=20261203152326';
-import * as P from './pdf.js?v=20261203152326';
-import * as Carte from './carte.js?v=20261203152326';
+import * as S from './stockage.js?v=20261203154537';
+import * as C from './calculs.js?v=20261203154537';
+import * as P from './pdf.js?v=20261203154537';
+import * as Carte from './carte.js?v=20261203154537';
 import { uuid, aujourdhui, jourLong, heure, minutesDe, champHeure, duree, nombre, lireNombre, argent, centsDe, echapper as e,
-  joursOuvrables } from './outils.js?v=20261203152326';
+  joursOuvrables } from './outils.js?v=20261203154537';
 
 const $ = s => document.querySelector(s);
 const etat = {
@@ -75,6 +75,7 @@ function rendreBarre() {
   $('#volets').innerHTML = VOLETS.map(v => bouton(v, etat.page === 'formulaires' && etat.volet === v[0])).join('');
   $('#outils').innerHTML = OUTILS.map(v => bouton(v, etat.page === v[0])).join('');
   afficherEtatDossier();
+  rendreTheme();
 }
 
 /** Le navigateur utilisé, deviné d'après son identité, et ce qu'il permet. */
@@ -90,6 +91,22 @@ function navigateur() {
   else if (/Safari\//.test(ua)) nom = 'Safari';
   return { nom, dossier: S.dossierPossible };
 }
+
+// ———— Apparence : automatique (comme le système), claire ou sombre; gardée dans ce navigateur.
+function themeActuel() { try { return localStorage.getItem('theme') || 'auto'; } catch { return 'auto'; } }
+function appliquerTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('theme', t); } catch { /* sans mémoire */ }
+}
+function rendreTheme() {
+  const t = themeActuel();
+  $('#theme').innerHTML = [['auto', '◐', 'Automatique (comme le système)'], ['light', '☀', 'Mode clair'], ['dark', '☾', 'Mode sombre']]
+    .map(([v, s, n]) => `<button role="radio" aria-checked="${t === v}" data-theme-choix="${v}" title="${n}" aria-label="${n}">${s}</button>`).join('');
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-theme-choix]');
+  if (b) { appliquerTheme(b.dataset.themeChoix); rendreTheme(); }
+});
 
 function lireExportation() { try { return localStorage.getItem('derniereExportation'); } catch { return null; } }
 
@@ -288,7 +305,7 @@ function rendreFrais(f) {
       ${champ('Date', `<input type="date" data-ligne="${l.ligne}" data-champ="date" value="${l.date}">`)}
       ${champ('Nature de l’activité', `<input class="large" data-ligne="${l.ligne}" data-champ="nature" value="${e(l.nature)}" placeholder="ex. JPNFP, formation, rencontre…">`)}
       ${champ('Départ', `<input data-ligne="${l.ligne}" data-champ="depart" value="${e(l.depart)}" placeholder="Domicile, lieu de travail ou adresse">${lieux(l, 'depart')}`)}
-      ${(l.arrets || []).map((x, k) => champ(`Arrêt ${k + 1}`, `<input data-ligne="${l.ligne}" data-champ="arret" data-index="${k}" value="${e(x)}" placeholder="Adresse de l’arrêt">${lieux(l, 'arret:' + k)}<button class="lien" data-action="retirer-arret" data-ligne="${l.ligne}" data-index="${k}" aria-label="Retirer l’arrêt ${k + 1}">✕</button>`)).join('')}
+      ${(l.arrets || []).map((x, k) => champ(`Arrêt ${k + 1}`, `<input data-ligne="${l.ligne}" data-champ="arret" data-index="${k}" value="${e(C.nomArret(x))}" placeholder="Adresse de l’arrêt">${lieux(l, 'arret:' + k)}${l.allerRetour ? `<select data-ligne="${l.ligne}" data-sens="${k}" aria-label="Arrêt ${k + 1} : à l’aller, au retour ou aux deux">${[['aller', 'À l’aller'], ['retour', 'Au retour'], ['deux', 'Aller et retour']].map(([v, t]) => `<option value="${v}" ${C.sensArret(x) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}<button class="lien" data-action="retirer-arret" data-ligne="${l.ligne}" data-index="${k}" aria-label="Retirer l’arrêt ${k + 1}">✕</button>`)).join('')}
       <div class="ligne"><button class="lien" data-action="ajouter-arret" data-ligne="${l.ligne}">＋ Ajouter un arrêt intermédiaire</button><span></span></div>
       ${champ('Arrivée', `<input data-ligne="${l.ligne}" data-champ="arrivee" value="${e(l.arrivee)}" placeholder="Adresse ou nom du lieu">${lieux(l, 'arrivee')}`)}
       <div class="ligne"><button class="lien" data-action="calculer-trajet" data-ligne="${l.ligne}" ${etat.enCalcul ? 'disabled' : ''}>🗺 ${etat.enCalcul === l.ligne ? 'Calcul en cours…' : 'Calculer le kilométrage et la carte'}</button>
@@ -392,10 +409,16 @@ function saisir(el, fin) {
     if (el.value) { const [m, d] = C.motifDe(el.value); x.motif = m; x.detail = d; modifier(); rendre(); }
     return;
   }
+  if (el.dataset.sens != null && fin) {
+    const l = brouillonFrais(f).find(x => x.ligne === el.dataset.ligne), k = +el.dataset.sens;
+    l.arrets[k] = C.avecSens(C.nomArret(l.arrets[k]), el.value);
+    etat.erreurTrajet ??= {}; etat.erreurTrajet[l.ligne] = 'Recalculez le kilométrage : le trajet a changé.';
+    validerFrais(f); modifier(); return rendre();
+  }
   if (el.dataset.lieu && fin) {
     const l = brouillonFrais(f).find(x => x.ligne === el.dataset.ligne);
     if (el.value) {
-      if (el.dataset.lieu.startsWith('arret:')) l.arrets[+el.dataset.lieu.slice(6)] = el.value; else l[el.dataset.lieu] = el.value;
+      if (el.dataset.lieu.startsWith('arret:')) { const k = +el.dataset.lieu.slice(6); l.arrets[k] = C.avecSens(el.value, C.sensArret(l.arrets[k])); } else l[el.dataset.lieu] = el.value;
       validerFrais(f); modifier(); rendre();
     }
     return;
@@ -404,12 +427,15 @@ function saisir(el, fin) {
   const v = el.type === 'checkbox' ? el.checked : el.value;
   if (el.dataset.ligne) {             // réclamation
     const l = brouillonFrais(f).find(x => x.ligne === el.dataset.ligne); if (!l) return;
-    if (champ === 'arret') l.arrets[+el.dataset.index] = v;
+    if (champ === 'arret') { const k = +el.dataset.index; l.arrets[k] = C.avecSens(v, C.sensArret(l.arrets[k])); }
     else if (['km'].includes(champ)) l.km = lireNombre(v);
     else if (['nuitee', 'dej', 'din', 'sou', 'autre'].includes(champ)) { l[champ] = centsDe(v); if (['dej', 'din', 'sou'].includes(champ)) delete l.repas; }
     else if (champ === 'allerRetour') {
       l.allerRetour = v;
-      if (l.km > 0) l.km = Math.round((v ? l.km * 2 : l.km / 2) * 10) / 10;
+      // Sans arrêt propre au retour, le retour vaut l'aller; sinon, il faut recalculer.
+      const propres = (l.arrets || []).some(x => C.sensArret(x) !== 'aller' && C.nomArret(x).trim());
+      if (l.km > 0 && !propres) l.km = Math.round((v ? l.km * 2 : l.km / 2) * 10) / 10;
+      else if (propres) { etat.erreurTrajet ??= {}; etat.erreurTrajet[l.ligne] = 'Recalculez le kilométrage : le trajet a changé.'; }
       if (fin) { validerFrais(f); modifier(); return rendre(); }
     }
     else l[champ] = v;
@@ -510,7 +536,8 @@ const actions = {
   'calculer-trajet': async a => {
     const f = formCourant(), l = brouillonFrais(f).find(x => x.ligne === a.dataset.ligne);
     etat.erreurTrajet ??= {}; delete etat.erreurTrajet[l.ligne];
-    const points = [l.depart, ...(l.arrets || []), l.arrivee].map(x => (x || '').trim()).filter(Boolean);
+    const { aller, retour } = C.arretsAllerRetour(l);
+    const points = [l.depart, ...aller, ...retour, l.arrivee].map(x => (x || '').trim()).filter(Boolean);
     if (points.length < 2 || !l.depart.trim() || !l.arrivee.trim()) { etat.erreurTrajet[l.ligne] = 'Inscrivez le départ et l’arrivée.'; return rendre(); }
     // « Domicile » et « Lieu de travail » : leur adresse (demandée une fois si elle manque, puis gardée dans les Réglages).
     for (const [mot, cle, nom] of [['domicile', 'adresseDomicile', 'de votre domicile'], ['lieu de travail', 'adresseTravail', 'de votre lieu de travail']]) {
@@ -524,12 +551,13 @@ const actions = {
     const adresse = s => s.toLowerCase() === 'domicile' ? g.adresseDomicile : (s.toLowerCase() === 'lieu de travail' ? g.adresseTravail : s);
     etat.enCalcul = l.ligne; rendre();
     try {
-      const r = await Carte.calculer(points.map(adresse), l.allerRetour);
+      const r = await Carte.calculer({ depart: adresse(l.depart.trim()), arrivee: adresse(l.arrivee.trim()),
+        aller: aller.map(x => adresse(x.trim())), retour: retour.map(x => adresse(x.trim())), allerRetour: l.allerRetour });
       l.km = r.km;
       const nom = uuid().slice(0, 8) + ' - Itinéraire.png';
       await S.ecrireFichier(nom, r.carte, true);
       l.pieces = [...(l.pieces || []), nom];
-      validerFrais(f); modifier(); avis(`Trajet : ${nombre(r.km, 1)} km, carte jointe.`);
+      validerFrais(f); modifier(); avis(l.allerRetour ? `Aller ${nombre(r.kmAller, 1)} km + retour ${nombre(r.kmRetour, 1)} km = ${nombre(r.km, 1)} km, carte jointe.` : `Trajet : ${nombre(r.km, 1)} km, carte jointe.`);
     } catch (x) { etat.erreurTrajet[l.ligne] = x.message; }
     etat.enCalcul = null; rendre();
   },
@@ -735,8 +763,8 @@ let apercuMinuterie = null, apercuJeton = 0, pdfjs = null;
 /** Toutes les pages du PDF (formulaire, puis pièces jointes) dessinées l'une sous l'autre (PDF.js). */
 async function dessinerPages(octetsPDF, jeton) {
   if (!pdfjs) {
-    pdfjs = await import('../vendor/pdf.min.mjs?v=20261203152326');
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs?v=20261203152326', import.meta.url).href;
+    pdfjs = await import('../vendor/pdf.min.mjs?v=20261203154537');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs?v=20261203154537', import.meta.url).href;
   }
   const zone = $('#pages'); if (!zone) return;
   const doc = await pdfjs.getDocument({ data: octetsPDF.slice(0) }).promise;

@@ -6,7 +6,8 @@
 <title>Gestion du temps</title>
 <meta name="description" content="Temps compensatoire, absences et réclamations de frais, en formulaires PDF. Les données restent sur votre ordinateur.">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css?v=20261203152326">
+<link rel="stylesheet" href="app.css?v=20261203154537">
+<script>try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
 <div id="app">
@@ -16,6 +17,7 @@
     <nav id="volets"></nav>
     <div class="titre-groupe">Application</div>
     <nav id="outils"></nav>
+    <div id="theme" role="radiogroup" aria-label="Apparence"></div>
     <div id="etat-dossier"></div>
     <a class="telecharger-mac" href="https://github.com/jfmeuniercow/gestion-du-temps/releases/latest/download/Gestion-du-temps-Mac.zip" title="App Mac signée et vérifiée par Apple · macOS 14 ou plus récent">  Télécharger l’app Mac</a>
     <div class="logo-recit"><img src="recit-fp.png" alt="RÉCIT FP" width="110"></div>
@@ -23,7 +25,7 @@
   <main id="principal"></main>
 </div>
 <div id="avis" role="status" aria-live="polite"></div>
-<script src="vendor/pdf-lib.min.js?v=20261203152326"></script>
-<script type="module" src="js/app.js?v=20261203152326"></script>
+<script src="vendor/pdf-lib.min.js?v=20261203154537"></script>
+<script type="module" src="js/app.js?v=20261203154537"></script>
 </body>
 </html>

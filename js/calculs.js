@@ -1,5 +1,5 @@
 // Les règles des trois formulaires, comme dans l'app Mac.
-import { uuid, aujourdhui, dimanche, joursOuvrables, nombre, centsKm, deMois, jourLong } from './outils.js?v=20261203152326';
+import { uuid, aujourdhui, dimanche, joursOuvrables, nombre, centsKm, deMois, jourLong } from './outils.js?v=20261203154537';
 
 export const HEURES_SIMPLES = 5 * 60;
 
@@ -206,7 +206,27 @@ export function totauxFrais(lignes, r) {
   return t;
 }
 
-export const trajetTexte = l => [l.depart, ...(l.arrets || []), l.arrivee].filter(Boolean).join(' → ') + (l.allerRetour && (l.depart || l.arrivee) ? ' (aller-retour)' : '');
+// Un arrêt intermédiaire est à l'aller (par défaut), au retour ou aux deux : « Nom (retour) »,
+// « Nom (aller et retour) » (même écriture que l'app Mac).
+const SENS = [[' (aller et retour)', 'deux'], [' (retour)', 'retour']];
+export function nomArret(s) { for (const [m] of SENS) if ((s || '').endsWith(m)) return s.slice(0, -m.length); return s || ''; }
+export function sensArret(s) { for (const [m, v] of SENS) if ((s || '').endsWith(m)) return v; return 'aller'; }
+export function avecSens(nom, sens) { return nom + (sens === 'retour' ? ' (retour)' : sens === 'deux' ? ' (aller et retour)' : ''); }
+
+/** Les arrêts de l'aller et ceux du retour (sans aller-retour : tous sur le chemin). */
+export function arretsAllerRetour(l) {
+  const a = (l.arrets || []).filter(x => nomArret(x).trim());
+  if (!l.allerRetour) return { aller: a.map(nomArret), retour: [] };
+  return { aller: a.filter(x => sensArret(x) !== 'retour').map(nomArret), retour: a.filter(x => sensArret(x) !== 'aller').map(nomArret) };
+}
+
+/** Le trajet tel que le formulaire l'écrit : avec aller-retour, la boucle complète (départ → … → arrivée → … → départ). */
+export const trajetTexte = l => {
+  const { aller, retour } = arretsAllerRetour(l);
+  if (!l.depart && !l.arrivee) return '';
+  if (!l.allerRetour) return [l.depart, ...aller, l.arrivee].filter(Boolean).join(' → ');
+  return [l.depart, ...aller, l.arrivee, ...retour, l.depart].filter(Boolean).join(' → ');
+};
 
 /** Les lignes de la feuille → les dépenses enregistrées (même format que l'app Mac). */
 export function fraisDeLignes(lignes, formulaire, r) {
