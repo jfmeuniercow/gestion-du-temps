@@ -1,7 +1,7 @@
 // Trajet en voiture entre deux adresses et carte du chemin, comme preuve du kilométrage.
 // Services ouverts et gratuits d'OpenStreetMap : Nominatim (adresses), OSRM (trajet), tuiles OSM (carte).
 // Seules les deux adresses du trajet sont envoyées, au moment où l'on clique « Calculer ».
-import { nombre, aujourdhui } from './outils.js?v=20261203152217';
+import { nombre, aujourdhui } from './outils.js?v=20261203152326';
 
 /** Une adresse → coordonnées : Nominatim d'abord, Photon (autre service OSM) en secours. */
 async function lieu(adresse) {

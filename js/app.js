@@ -1,11 +1,11 @@
 // Gestion du temps (web) : temps compensatoire, absences et réclamations, en formulaires.
 // Les données restent sur l'ordinateur : un dossier choisi (Chrome, Edge) et une copie dans ce navigateur.
-import * as S from './stockage.js?v=20261203152217';
-import * as C from './calculs.js?v=20261203152217';
-import * as P from './pdf.js?v=20261203152217';
-import * as Carte from './carte.js?v=20261203152217';
+import * as S from './stockage.js?v=20261203152326';
+import * as C from './calculs.js?v=20261203152326';
+import * as P from './pdf.js?v=20261203152326';
+import * as Carte from './carte.js?v=20261203152326';
 import { uuid, aujourdhui, jourLong, heure, minutesDe, champHeure, duree, nombre, lireNombre, argent, centsDe, echapper as e,
-  joursOuvrables } from './outils.js?v=20261203152217';
+  joursOuvrables } from './outils.js?v=20261203152326';
 
 const $ = s => document.querySelector(s);
 const etat = {
@@ -735,8 +735,8 @@ let apercuMinuterie = null, apercuJeton = 0, pdfjs = null;
 /** Toutes les pages du PDF (formulaire, puis pièces jointes) dessinées l'une sous l'autre (PDF.js). */
 async function dessinerPages(octetsPDF, jeton) {
   if (!pdfjs) {
-    pdfjs = await import('../vendor/pdf.min.mjs?v=20261203152217');
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs?v=20261203152217'', import.meta.url).href;
+    pdfjs = await import('../vendor/pdf.min.mjs?v=20261203152326');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs?v=20261203152326', import.meta.url).href;
   }
   const zone = $('#pages'); if (!zone) return;
   const doc = await pdfjs.getDocument({ data: octetsPDF.slice(0) }).promise;

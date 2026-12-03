@@ -1,10 +1,10 @@
 // Les formulaires standardisés (dépenses, absences, temps compensatoire) en PDF, lettre paysage,
 // même présentation que l'app Mac. Utilise pdf-lib (licence MIT, vendor/).
 /* global PDFLib */
-import { argent, argentS, duree, heure, jourDe, nombre } from './outils.js?v=20261203152217';
+import { argent, argentS, duree, heure, jourDe, nombre } from './outils.js?v=20261203152326';
 import { calculerTemps, joursAbsence, joursTexte, libelleAbsence, lignesFrais, totauxFrais, kmCents, repasLigne, totalLigne,
-  trajetTexte, periodeTexte, heuresDec } from './calculs.js?v=20261203152217';
-import { joursOuvrables } from './outils.js?v=20261203152217';
+  trajetTexte, periodeTexte, heuresDec } from './calculs.js?v=20261203152326';
+import { joursOuvrables } from './outils.js?v=20261203152326';
 
 const L = 792, H = 612, M = 32;
 const ACCENT = [0.122, 0.373, 0.545], ENCRE = [0.114, 0.153, 0.2], GRIS = [0.36, 0.42, 0.48];
