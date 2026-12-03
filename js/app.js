@@ -670,7 +670,32 @@ async function produire(silence = false) {
   return { octets: res, pieces: etatPieces, nom: `${titre} - ${g.nom || 'employé'} - ${f.titre}.pdf`.replace(/[/\\:]/g, '-') };
 }
 
-let apercuMinuterie = null, apercuJeton = 0;
+let apercuMinuterie = null, apercuJeton = 0, pdfjs = null;
+
+/** Toutes les pages du PDF (formulaire, puis pièces jointes) dessinées l'une sous l'autre (PDF.js). */
+async function dessinerPages(octetsPDF, jeton) {
+  if (!pdfjs) {
+    pdfjs = await import('../vendor/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
+  }
+  const zone = $('#pages'); if (!zone) return;
+  const doc = await pdfjs.getDocument({ data: octetsPDF.slice(0) }).promise;
+  if (jeton !== apercuJeton) return;
+  const largeur = Math.max(320, zone.clientWidth - 52), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const nb = $('#nb-pages'); if (nb) nb.textContent = doc.numPages > 1 ? `${doc.numPages} pages : le formulaire, puis les pièces jointes` : '1 page';
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    if (jeton !== apercuJeton) return;
+    const v0 = page.getViewport({ scale: 1 }), v = page.getViewport({ scale: largeur / v0.width * dpr });
+    const c = document.createElement('canvas'); c.width = v.width; c.height = v.height;
+    c.style.width = (v.width / dpr) + 'px'; c.style.height = (v.height / dpr) + 'px';
+    c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Page ${n} sur ${doc.numPages}`);
+    const bloc = document.createElement('figure'); bloc.className = 'page-apercu';
+    bloc.innerHTML = `<figcaption>Page ${n}${n === 1 ? ' · formulaire' : ' · pièce jointe'}</figcaption>`;
+    bloc.prepend(c); zone.append(bloc);
+    await page.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+  }
+}
 function planifierApercu(delai = 500) {
   if (etat.page !== 'formulaires') return;
   clearTimeout(apercuMinuterie);
@@ -692,8 +717,10 @@ function planifierApercu(delai = 500) {
           ? `<a class="vignette" href="${u}" target="_blank" rel="noopener" title="${nom}"><img src="${u}" alt=""><span>${nom}</span></a>`
           : `<a class="vignette" href="${u}" target="_blank" rel="noopener" title="${nom}"><b>PDF</b><span>${nom}</span></a>`;
       }).join('');
-      zone.innerHTML = `<iframe title="Aperçu du formulaire" src="${etat.apercuURL}#view=FitH&toolbar=1"></iframe>`
+      zone.innerHTML = `<div class="pages" id="pages" aria-label="Aperçu du formulaire et de ses pièces jointes"></div>`
+        + `<div class="barre-apercu"><span class="note" id="nb-pages"></span><a class="btn" href="${etat.apercuURL}" target="_blank" rel="noopener">Ouvrir le PDF</a></div>`
         + (r.pieces.length ? `<div class="pieces-apercu"><span class="note">Pièces jointes à la suite du formulaire (${r.pieces.filter(p => p.trouve).length}/${r.pieces.length}) — faites défiler le PDF ou cliquez pour ouvrir :</span><div class="rang">${vignettes}</div></div>` : '');
+      await dessinerPages(r.octets, jeton);
     } catch (x) { zone.innerHTML = `<div class="vide">Aperçu impossible : ${e(x.message)}</div>`; }
   }, delai);
 }

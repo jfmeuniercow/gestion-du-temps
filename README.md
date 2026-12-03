@@ -26,4 +26,4 @@ Chaque personne inscrit ses informations dans **Réglages** : nom, matricule, fo
 
 ## Technique
 
-Site statique (HTML, CSS, JavaScript), sans serveur. PDF produits avec [pdf-lib](https://github.com/Hopding/pdf-lib) (licence MIT, `vendor/`). Cartes © contributeurs d’OpenStreetMap.
+Site statique (HTML, CSS, JavaScript), sans serveur. PDF produits avec [pdf-lib](https://github.com/Hopding/pdf-lib) (licence MIT) et affichés avec [PDF.js](https://github.com/mozilla/pdf.js) (licence Apache 2.0), dans `vendor/`. Cartes © contributeurs d’OpenStreetMap.
