@@ -523,13 +523,18 @@ const actions = {
     const r = await produire(); if (!r) return;
     const g = G(), f = formCourant();
     const sujet = C.GENRES[etat.volet].nom + ' - ' + f.titre;
-    const corps = `Bonjour,\n\nVous trouverez ci-joint : ${r.nom}${r.pieces.length ? ' (avec les pièces justificatives à la suite)' : ''}.\n\nMerci,\n${g.nom}`;
+    const corps = `Bonjour,\n\nVous trouverez ci-joint : ${r.nom}.\n\nMerci,\n${g.nom}`;
     formCourant().produit = aujourdhui(); modifier();
-    // Un courriel prêt à envoyer (.eml) : destinataires, objet, message et PDF joint. En l'ouvrant,
-    // le logiciel de courriel (Outlook, Mail…) l'affiche avec la pièce jointe.
-    const eml = courrielEML({ a: g.courrielA, cc: g.courrielCc, sujet, corps, fichiers: [{ nom: r.nom, type: 'application/pdf', octets: r.octets }] });
-    S.telecharger(new Blob([eml], { type: 'message/rfc822' }), sujet.replace(/[/\\:*?"<>|]/g, '-') + '.eml');
-    alert('Le courriel est prêt, avec le PDF joint.\n\nOuvrez le fichier « .eml » qui vient d’être téléchargé (en bas ou en haut de la fenêtre, ou dans Téléchargements) : votre logiciel de courriel l’ouvre avec les destinataires et le PDF.\n\n• Outlook : le courriel s’ouvre prêt à envoyer.\n• Mail (Mac) : choisissez Message › Envoyer de nouveau (Maj-Cmd-D) pour l’envoyer.');
+    // Le partage du système joint le PDF (Mail, Outlook…) : Safari, Edge et Chrome le permettent sur la plupart des ordinateurs.
+    const fichier = new File([r.octets], r.nom, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [fichier] })) {
+      try { await navigator.share({ files: [fichier], title: sujet, text: corps }); avis('Choisissez Mail ou Outlook : le PDF est joint.'); return; }
+      catch (x) { if (x.name === 'AbortError') return; }
+    }
+    // Sinon : un lien de courriel ne peut pas joindre de fichier. Le PDF est téléchargé; on le joint soi-même.
+    S.telecharger(new Blob([r.octets], { type: 'application/pdf' }), r.nom);
+    location.href = `mailto:${encodeURIComponent(g.courrielA)}?${g.courrielCc ? 'cc=' + encodeURIComponent(g.courrielCc) + '&' : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+    alert(`Ce navigateur ne peut pas joindre le fichier lui-même.\n\nLe PDF « ${r.nom} » vient d’être enregistré dans vos Téléchargements : glissez-le dans le courriel qui s’ouvre (ou utilisez le trombone pour le joindre).`);
   },
   exporter: async () => {
     await sauver();
