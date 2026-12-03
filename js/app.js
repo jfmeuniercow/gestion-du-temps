@@ -743,12 +743,12 @@ function planifierApercu(delai = 500) {
         if (p.annexe && p.annexe.ok === false) return `<div class="vignette manquante" title="${nom}">⚠<span>${nom}</span><small>Format illisible : non inclus</small></div>`;
         const u = URL.createObjectURL(p.blob); etat.urlsPieces.push(u);
         return p.type.startsWith('image/')
-          ? `<a class="vignette" href="${u}" target="_blank" rel="noopener" title="${nom}"><img src="${u}" alt=""><span>${nom}</span></a>`
-          : `<a class="vignette" href="${u}" target="_blank" rel="noopener" title="${nom}"><b>PDF</b><span>${nom}</span></a>`;
+          ? `<div class="vignette" title="${nom}"><img src="${u}" alt=""><span>${nom}</span></div>`
+          : `<div class="vignette" title="${nom}"><b>PDF</b><span>${nom}</span></div>`;
       }).join('');
       zone.innerHTML = `<div class="pages" id="pages" aria-label="Aperçu du formulaire et de ses pièces jointes"></div>`
         + `<div class="barre-apercu"><span class="note" id="nb-pages"></span><a class="btn" href="${etat.apercuURL}" target="_blank" rel="noopener">Ouvrir le PDF</a></div>`
-        + (r.pieces.length ? `<div class="pieces-apercu"><span class="note">Pièces jointes à la suite du formulaire (${r.pieces.filter(p => p.trouve).length}/${r.pieces.length}) — faites défiler l’aperçu ou cliquez pour ouvrir :</span>
+        + (r.pieces.length ? `<div class="pieces-apercu"><span class="note">Pièces jointes à la suite du formulaire (${r.pieces.filter(p => p.trouve).length}/${r.pieces.length})</span>
             ${r.pieces.some(p => !p.trouve) ? '<button class="btn" data-action="retrouver-pieces">Retrouver les pièces manquantes…</button> <span class="note">(fichiers venus de l’app Mac : dossier « Pièces justificatives », ou exportez une nouvelle sauvegarde de l’app Mac)</span>' : ''}
             <div class="rang">${vignettes}</div></div>` : '');
       await dessinerPages(r.octets, jeton);
