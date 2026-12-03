@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gestion du temps</title>
+<meta name="description" content="Temps compensatoire, absences et réclamations de frais, en formulaires PDF. Les données restent sur votre ordinateur.">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="barre">
+    <div class="marque"><img src="icone.svg" alt="" width="26" height="26"> Gestion du temps</div>
+    <div class="titre-groupe">Formulaires</div>
+    <nav id="volets"></nav>
+    <div class="titre-groupe">Application</div>
+    <nav id="outils"></nav>
+    <div id="etat-dossier"></div>
+  </aside>
+  <main id="principal"></main>
+</div>
+<div id="avis" role="status" aria-live="polite"></div>
+<script src="vendor/pdf-lib.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
