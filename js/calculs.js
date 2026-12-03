@@ -1,5 +1,5 @@
 // Les règles des trois formulaires, comme dans l'app Mac.
-import { uuid, aujourdhui, dimanche, joursOuvrables, nombre, centsKm, deMois, jourLong } from './outils.js';
+import { uuid, aujourdhui, dimanche, joursOuvrables, nombre, centsKm, deMois, jourLong } from './outils.js?v=20261203152217';
 
 export const HEURES_SIMPLES = 5 * 60;
 
