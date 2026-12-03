@@ -29,6 +29,12 @@ nav button[aria-current="page"] { background: var(--accent-clair); font-weight: 
 .pastille { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 13px; flex: none; }
 #etat-dossier { margin-top: auto; font-size: 12px; color: var(--doux); padding: 10px; border-top: 1px solid var(--trait); }
 #etat-dossier strong { color: var(--texte); }
+#etat-dossier p { margin: 6px 0; line-height: 1.35; }
+#etat-dossier .btn { justify-content: center; margin-top: 6px; }
+.btn.large { width: 100%; }
+.nav-nom { font-size: 12.5px; }
+.etat-ok { color: #2e9d5b; font-weight: 600; }
+.etat-alerte { color: var(--avert); font-weight: 600; }
 #principal { overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
 .entete { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--trait); background: var(--barre); backdrop-filter: blur(20px); flex-wrap: wrap; }
 .entete h1 { font-size: 17px; margin: 0; }
@@ -97,7 +103,8 @@ select[data-lieu], select.choix-liste { width: 52px; }
   #barre { flex-direction: row; flex-wrap: wrap; padding: 8px; }
   #barre nav { display: flex; gap: 4px; flex-wrap: wrap; }
   #barre nav button { width: auto; }
-  .titre-groupe, #etat-dossier { display: none; }
+  .titre-groupe { display: none; }
+  #etat-dossier { width: 100%; margin-top: 4px; }
   .corps { grid-template-columns: 1fr; }
   .apercu { min-height: 70vh; }
   .titre-form { min-width: 0; width: 100%; }

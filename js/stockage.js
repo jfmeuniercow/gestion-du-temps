@@ -4,7 +4,7 @@
 
 const BASE = 'gestion-du-temps', FICHIER = 'gestion-du-temps.json', PIECES = 'Pièces justificatives';
 
-export const dossierPossible = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+export const dossierPossible = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function';
 
 function ouvrirBase() {
   return new Promise((ok, ko) => {

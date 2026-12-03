@@ -40,7 +40,7 @@ function modifier() {
 
 async function sauver() {
   clearTimeout(minuterie); minuterie = null;
-  try { const dossier = await S.enregistrer(etat.donnees); afficherEtatDossier(dossier ? 'Enregistré dans le dossier' : 'Enregistré dans ce navigateur'); }
+  try { const dossier = await S.enregistrer(etat.donnees); afficherEtatDossier(dossier ? 'Enregistré à ' + new Date().toLocaleTimeString('fr-CA', { hour: '2-digit', minute: '2-digit' }) : undefined); }
   catch (err) { avis('Enregistrement impossible : ' + err.message); }
 }
 
@@ -77,11 +77,40 @@ function rendreBarre() {
   afficherEtatDossier();
 }
 
+/** Le navigateur utilisé, deviné d'après son identité, et ce qu'il permet. */
+function navigateur() {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let nom = 'ce navigateur';
+  if (ios) nom = /CriOS/.test(ua) ? 'Chrome (iPhone/iPad)' : /EdgiOS/.test(ua) ? 'Edge (iPhone/iPad)' : /FxiOS/.test(ua) ? 'Firefox (iPhone/iPad)' : 'Safari (iPhone/iPad)';
+  else if (/Edg\//.test(ua)) nom = 'Edge';
+  else if (/OPR\//.test(ua)) nom = 'Opera';
+  else if (/Firefox\//.test(ua)) nom = 'Firefox';
+  else if (navigator.brave) nom = 'Brave';
+  else if (/Chrome\//.test(ua)) nom = 'Chrome';
+  else if (/Safari\//.test(ua)) nom = 'Safari';
+  return { nom, dossier: S.dossierPossible };
+}
+
+function lireExportation() { try { return localStorage.getItem('derniereExportation'); } catch { return null; } }
+
 function afficherEtatDossier(msg) {
-  const n = S.nomDossier();
-  $('#etat-dossier').innerHTML = n
-    ? `Dossier : <strong>${e(n)}</strong><br>${e(msg || 'Enregistrement automatique')}`
-    : `<strong>Données dans ce navigateur</strong><br>${S.dossierPossible ? '<button class="lien" data-action="choisir-dossier">Choisir un dossier sur l’ordinateur…</button>' : 'Pensez à exporter une sauvegarde.'}${etat.dossierConnu && S.dossierPossible ? `<br><button class="lien" data-action="reconnecter">Rouvrir « ${e(etat.dossierConnu)} »</button>` : ''}`;
+  const n = S.nomDossier(), nav = navigateur(), exp = lireExportation();
+  const nonExporte = !exp || (etat.donnees?.modifie || '') > exp;
+  const quand = exp ? new Date(exp).toLocaleString('fr-CA', { dateStyle: 'medium', timeStyle: 'short' }) : 'jamais';
+  let html = `<div class="nav-nom">Navigateur : <strong>${e(nav.nom)}</strong></div>`;
+  if (nav.dossier) {
+    if (n) html += `<p>Vos données s’enregistrent <strong>automatiquement</strong> dans le dossier <strong>${e(n)}</strong> de votre ordinateur.</p><p class="etat-ok">✓ ${e(msg || 'À jour')}</p>
+      <button class="btn large" data-action="enregistrer-maintenant">Enregistrer maintenant</button>`;
+    else html += `<p>${e(nav.nom)} peut enregistrer vos données dans un dossier de votre ordinateur. Pour l’instant, elles ne sont que dans ce navigateur.</p>
+      <button class="btn principal large" data-action="choisir-dossier">Choisir un dossier…</button>
+      ${etat.dossierConnu ? `<button class="btn large" data-action="reconnecter">Rouvrir « ${e(etat.dossierConnu)} »</button>` : ''}`;
+  } else {
+    html += `<p>${e(nav.nom)} ne permet pas d’enregistrer dans un dossier : vos données restent dans ce navigateur. <strong>Exportez-les</strong> régulièrement pour les garder en lieu sûr (et les retrouver ailleurs).</p>
+      <p class="${nonExporte ? 'etat-alerte' : 'etat-ok'}">${nonExporte ? '⚠ Modifications non exportées' : '✓ Sauvegarde à jour'} · dernière : ${e(quand)}</p>
+      <button class="btn ${nonExporte ? 'principal' : ''} large" data-action="exporter">Exporter mes données…</button>
+      <p class="note">Pour l’enregistrement automatique dans un dossier, utilisez Chrome ou Edge sur un ordinateur.</p>`;
+  }
+  $('#etat-dossier').innerHTML = html;
 }
 
 document.addEventListener('click', async ev => {
@@ -508,7 +537,10 @@ const actions = {
     copie.pieces = await S.toutesLesPieces([...noms]);
     for (const n of ['logo.png', 'signature.png']) { const b = await S.lireFichier(n); if (b) copie.pieces['@' + n] = await S.enBase64(b); }
     S.telecharger(new Blob([JSON.stringify(copie)], { type: 'application/json' }), `Gestion-du-temps-sauvegarde-${aujourdhui()}.json`);
+    try { localStorage.setItem('derniereExportation', new Date().toISOString()); } catch { /* sans mémoire */ }
+    afficherEtatDossier(); avis('Sauvegarde exportée dans vos Téléchargements.');
   },
+  'enregistrer-maintenant': async () => { await sauver(); avis('Enregistré.'); },
   importer: () => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/json,.json';
     i.onchange = async () => {
