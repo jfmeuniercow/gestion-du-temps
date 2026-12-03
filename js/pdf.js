@@ -226,12 +226,16 @@ export async function pdf(m, r, { logo, signature, date = new Date(), annexes = 
         const src = await PDFDocument.load(a.octets, { ignoreEncryption: true });
         const pages = await doc.copyPages(src, src.getPageIndices());
         pages.forEach(pg => doc.addPage(pg));
+        a.ok = true;
       } else {
         const im = a.type === 'image/png' ? await doc.embedPng(a.octets) : await doc.embedJpg(a.octets);
-        const pg = doc.addPage([612, 792]), marge = 36, s = Math.min((612 - 2 * marge) / im.width, (792 - 2 * marge) / im.height, 1.5);
-        pg.drawImage(im, { x: (612 - im.width * s) / 2, y: (792 - im.height * s) / 2, width: im.width * s, height: im.height * s });
+        // Une image en largeur (une carte) sur une page en largeur.
+        const [pl, ph] = im.width > im.height ? [792, 612] : [612, 792];
+        const pg = doc.addPage([pl, ph]), marge = 36, s = Math.min((pl - 2 * marge) / im.width, (ph - 2 * marge) / im.height, 1.5);
+        pg.drawImage(im, { x: (pl - im.width * s) / 2, y: (ph - im.height * s) / 2, width: im.width * s, height: im.height * s });
+        a.ok = true;
       }
-    } catch { /* pièce illisible : ignorée */ }
+    } catch { a.ok = false; /* pièce illisible : signalée dans l'aperçu */ }
   }
   return doc.save();
 }

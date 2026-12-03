@@ -47,6 +47,14 @@ nav button[aria-current="page"] { background: var(--accent-clair); font-weight: 
 .saisie { overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; border-right: 1px solid var(--trait); }
 .apercu { display: flex; flex-direction: column; min-width: 0; background: rgba(120, 130, 140, 0.12); }
 .apercu iframe { flex: 1; border: 0; width: 100%; background: #fff; }
+.pieces-apercu { border-top: 1px solid var(--trait); background: var(--barre); padding: 8px 12px; }
+.pieces-apercu .rang { display: flex; gap: 10px; overflow-x: auto; padding-top: 6px; }
+.vignette { flex: none; width: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-decoration: none; color: var(--texte); font-size: 11.5px; border: 1px solid var(--trait); border-radius: 8px; padding: 6px; background: var(--champ); }
+.vignette img { width: 106px; height: 70px; object-fit: cover; border-radius: 4px; }
+.vignette b { width: 106px; height: 70px; display: grid; place-items: center; background: #c0392b; color: #fff; border-radius: 4px; }
+.vignette span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.vignette.manquante { color: var(--avert); font-size: 20px; }
+.vignette.manquante small { font-size: 10.5px; text-align: center; }
 .apercu .vide { margin: auto; color: var(--doux); text-align: center; padding: 30px; }
 .carte { background: var(--panneau); border: 1px solid var(--trait); border-radius: 14px; padding: 12px 14px; box-shadow: var(--ombre); }
 .carte h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--accent); margin: 0 0 8px; }

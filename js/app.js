@@ -635,12 +635,20 @@ async function produire(silence = false) {
   const soldes = etat.volet === 'absences' ? C.compteurs(R(), g, anneeCourante()) : null;
   const m = etat.volet === 'temps' ? P.modeleTemps(f, lignes, g) : etat.volet === 'absences' ? P.modeleAbsences(f, lignes, g, noms.length, soldes) : P.modeleFrais(f, lignes, g, noms.length);
   const annexes = [];
-  for (const n of noms) { const b = await S.lireFichier(n, true); if (b) annexes.push({ type: b.type || (n.toLowerCase().endsWith('.pdf') ? 'application/pdf' : n.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg'), octets: await octets(b) }); }
+  const etatPieces = [];
+  for (const n of noms) {
+    const b = await S.lireFichier(n, true);
+    const ext = n.toLowerCase().split('.').pop();
+    const type = ext === 'pdf' ? 'application/pdf' : ext === 'png' ? 'image/png' : (b?.type?.startsWith('image/') ? b.type : 'image/jpeg');
+    const x = { nom: n, trouve: !!b, type, blob: b };
+    etatPieces.push(x);
+    if (b) { const a = { type, octets: await octets(b) }; x.annexe = a; annexes.push(a); }
+  }
   const logo = g.aLogo ? await S.lireFichier('logo.png') : null;
   const sig = etat.signer && g.aSignature ? await S.lireFichier('signature.png') : null;
   const res = await P.pdf(m, g, { logo: logo && { png: true, octets: await octets(logo) }, signature: sig && { png: true, octets: await octets(sig) }, date: new Date(etat.dateSignature + 'T12:00'), annexes });
   const titre = { temps: 'Fiche de temps compensatoire', absences: 'Déclaration d’absence', frais: 'Feuille de dépenses' }[etat.volet];
-  return { octets: res, nom: `${titre} - ${g.nom || 'employé'} - ${f.titre}.pdf`.replace(/[/\\:]/g, '-') };
+  return { octets: res, pieces: etatPieces, nom: `${titre} - ${g.nom || 'employé'} - ${f.titre}.pdf`.replace(/[/\\:]/g, '-') };
 }
 
 let apercuMinuterie = null, apercuJeton = 0;
@@ -654,7 +662,19 @@ function planifierApercu(delai = 500) {
       if (jeton !== apercuJeton || !r) { if (!r && zone) zone.innerHTML = '<div class="vide">Ajoutez une ligne : le formulaire s’affichera ici.</div>'; return; }
       if (etat.apercuURL) URL.revokeObjectURL(etat.apercuURL);
       etat.apercuURL = URL.createObjectURL(new Blob([r.octets], { type: 'application/pdf' }));
-      zone.innerHTML = `<iframe title="Aperçu du formulaire" src="${etat.apercuURL}#view=FitH&toolbar=1"></iframe>`;
+      for (const u of etat.urlsPieces || []) URL.revokeObjectURL(u);
+      etat.urlsPieces = [];
+      const vignettes = r.pieces.map(p => {
+        const nom = e(p.nom.replace(/^[0-9A-F]{8} - /, ''));
+        if (!p.trouve) return `<div class="vignette manquante" title="${nom}">⚠<span>${nom}</span><small>Fichier introuvable : joignez-le de nouveau</small></div>`;
+        if (p.annexe && p.annexe.ok === false) return `<div class="vignette manquante" title="${nom}">⚠<span>${nom}</span><small>Format illisible : non inclus</small></div>`;
+        const u = URL.createObjectURL(p.blob); etat.urlsPieces.push(u);
+        return p.type.startsWith('image/')
+          ? `<a class="vignette" href="${u}" target="_blank" rel="noopener" title="${nom}"><img src="${u}" alt=""><span>${nom}</span></a>`
+          : `<a class="vignette" href="${u}" target="_blank" rel="noopener" title="${nom}"><b>PDF</b><span>${nom}</span></a>`;
+      }).join('');
+      zone.innerHTML = `<iframe title="Aperçu du formulaire" src="${etat.apercuURL}#view=FitH&toolbar=1"></iframe>`
+        + (r.pieces.length ? `<div class="pieces-apercu"><span class="note">Pièces jointes à la suite du formulaire (${r.pieces.filter(p => p.trouve).length}/${r.pieces.length}) — faites défiler le PDF ou cliquez pour ouvrir :</span><div class="rang">${vignettes}</div></div>` : '');
     } catch (x) { zone.innerHTML = `<div class="vide">Aperçu impossible : ${e(x.message)}</div>`; }
   }, delai);
 }
