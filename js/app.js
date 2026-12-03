@@ -544,6 +544,7 @@ const actions = {
     afficherEtatDossier(); avis('Sauvegarde exportée dans vos Téléchargements.');
   },
   'enregistrer-maintenant': async () => { await sauver(); avis('Enregistré.'); },
+  'retrouver-pieces': () => retrouverPieces(),
   importer: () => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/json,.json';
     i.onchange = async () => {
@@ -613,6 +614,34 @@ function versJPEG(fichier) {
     im.onload = () => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); c.toBlob(b => { URL.revokeObjectURL(u); ok(b); }, 'image/jpeg', 0.9); };
     im.onerror = () => ok(null); im.src = u;
   });
+}
+
+/** Les pièces nommées au registre mais absentes de ce navigateur ou du dossier. */
+async function piecesManquantes() {
+  const noms = new Set();
+  for (const a of R().absences) for (const p of a.pieces || []) noms.add(p);
+  for (const f of R().frais) for (const p of f.pieces || []) noms.add(p);
+  for (const l of Object.values(etat.donnees.brouillons)) for (const x of l) for (const p of x.pieces || []) noms.add(p);
+  const manque = [];
+  for (const n of noms) if (!(await S.lireFichier(n, true))) manque.push(n);
+  return manque;
+}
+
+/** Des fichiers choisis remis à leur place, d'après leur nom (« 0E457B40 - IMG_5422.jpg » ou « IMG_5422.jpg »). */
+function retrouverPieces() {
+  const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = 'application/pdf,image/*';
+  i.onchange = async () => {
+    const manque = await piecesManquantes();
+    const sansPrefixe = n => n.replace(/^[0-9A-F]{8} - /i, '');
+    let n = 0;
+    for (const f of i.files) {
+      const cible = manque.find(m => m === f.name) || manque.find(m => sansPrefixe(m) === f.name);
+      if (cible) { await S.ecrireFichier(cible, f, true); n++; }
+    }
+    avis(n ? `${n} pièce(s) retrouvée(s).` : 'Aucun de ces fichiers ne correspond à une pièce manquante.');
+    planifierApercu(0);
+  };
+  i.click();
 }
 
 // ———————————————————————————————— Courriel prêt à envoyer (.eml)
@@ -719,7 +748,9 @@ function planifierApercu(delai = 500) {
       }).join('');
       zone.innerHTML = `<div class="pages" id="pages" aria-label="Aperçu du formulaire et de ses pièces jointes"></div>`
         + `<div class="barre-apercu"><span class="note" id="nb-pages"></span><a class="btn" href="${etat.apercuURL}" target="_blank" rel="noopener">Ouvrir le PDF</a></div>`
-        + (r.pieces.length ? `<div class="pieces-apercu"><span class="note">Pièces jointes à la suite du formulaire (${r.pieces.filter(p => p.trouve).length}/${r.pieces.length}) — faites défiler le PDF ou cliquez pour ouvrir :</span><div class="rang">${vignettes}</div></div>` : '');
+        + (r.pieces.length ? `<div class="pieces-apercu"><span class="note">Pièces jointes à la suite du formulaire (${r.pieces.filter(p => p.trouve).length}/${r.pieces.length}) — faites défiler l’aperçu ou cliquez pour ouvrir :</span>
+            ${r.pieces.some(p => !p.trouve) ? '<button class="btn" data-action="retrouver-pieces">Retrouver les pièces manquantes…</button> <span class="note">(fichiers venus de l’app Mac : dossier « Pièces justificatives », ou exportez une nouvelle sauvegarde de l’app Mac)</span>' : ''}
+            <div class="rang">${vignettes}</div></div>` : '');
       await dessinerPages(r.octets, jeton);
     } catch (x) { zone.innerHTML = `<div class="vide">Aperçu impossible : ${e(x.message)}</div>`; }
   }, delai);
@@ -877,7 +908,9 @@ function rendreDonnees(p) {
       <p class="note">Rien n’est envoyé sur Internet. Les données sont enregistrées automatiquement à chaque modification.</p></div>
     <div class="carte"><h2>Sauvegarde</h2>
       <p><button class="btn" data-action="exporter">Exporter une sauvegarde complète…</button> <button class="btn" data-action="importer">Importer une sauvegarde…</button></p>
-      <p class="note">La sauvegarde (un fichier .json, pièces jointes comprises) s’ouvre aussi avec l’app Mac « Gestion du temps » (Importer une sauvegarde), et inversement.</p></div>
+      <p class="note">La sauvegarde (un fichier .json, pièces jointes comprises) s’ouvre aussi avec l’app Mac « Gestion du temps » (Importer une sauvegarde), et inversement.</p>
+      <p><button class="btn" data-action="retrouver-pieces">Retrouver des pièces jointes manquantes…</button></p>
+      <p class="note">Pour des pièces venues d’une ancienne sauvegarde de l’app Mac : choisissez-les dans son dossier « Pièces justificatives ». L’app Mac (version 0.13.4 et suivantes) les met maintenant dans la sauvegarde.</p></div>
     <div class="carte"><h2>Contenu</h2>
       ${champ('Formulaires', r.formulaires.length)}${champ('Heures de temps compensatoire', r.travail.length)}${champ('Absences', r.absences.length)}${champ('Dépenses', r.frais.length)}</div>
   </div>`;
