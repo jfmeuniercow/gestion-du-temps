@@ -521,12 +521,20 @@ const actions = {
   },
   courriel: async () => {
     const r = await produire(); if (!r) return;
-    S.telecharger(new Blob([r.octets], { type: 'application/pdf' }), r.nom);
-    formCourant().produit = aujourdhui(); modifier();
     const g = G(), f = formCourant();
+    const sujet = C.GENRES[etat.volet].nom + ' - ' + f.titre;
     const corps = `Bonjour,\n\nVous trouverez ci-joint : ${r.nom}.\n\nMerci,\n${g.nom}`;
-    location.href = `mailto:${encodeURIComponent(g.courrielA)}?${g.courrielCc ? 'cc=' + encodeURIComponent(g.courrielCc) + '&' : ''}subject=${encodeURIComponent(C.GENRES[etat.volet].nom + ' - ' + f.titre)}&body=${encodeURIComponent(corps)}`;
-    avis('Le PDF est téléchargé : joignez-le au courriel qui s’ouvre.');
+    formCourant().produit = aujourdhui(); modifier();
+    // Le partage du système joint le PDF (Mail, Outlook…) : Safari, Edge et Chrome le permettent sur la plupart des ordinateurs.
+    const fichier = new File([r.octets], r.nom, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [fichier] })) {
+      try { await navigator.share({ files: [fichier], title: sujet, text: corps }); avis('Choisissez Mail ou Outlook : le PDF est joint.'); return; }
+      catch (x) { if (x.name === 'AbortError') return; }
+    }
+    // Sinon : un lien de courriel ne peut pas joindre de fichier. Le PDF est téléchargé; on le joint soi-même.
+    S.telecharger(new Blob([r.octets], { type: 'application/pdf' }), r.nom);
+    location.href = `mailto:${encodeURIComponent(g.courrielA)}?${g.courrielCc ? 'cc=' + encodeURIComponent(g.courrielCc) + '&' : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+    alert(`Ce navigateur ne peut pas joindre le fichier lui-même.\n\nLe PDF « ${r.nom} » vient d’être enregistré dans vos Téléchargements : glissez-le dans le courriel qui s’ouvre (ou utilisez le trombone pour le joindre).`);
   },
   exporter: async () => {
     await sauver();
