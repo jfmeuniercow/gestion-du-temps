@@ -523,18 +523,13 @@ const actions = {
     const r = await produire(); if (!r) return;
     const g = G(), f = formCourant();
     const sujet = C.GENRES[etat.volet].nom + ' - ' + f.titre;
-    const corps = `Bonjour,\n\nVous trouverez ci-joint : ${r.nom}.\n\nMerci,\n${g.nom}`;
+    const corps = `Bonjour,\n\nVous trouverez ci-joint : ${r.nom}${r.pieces.length ? ' (avec les pièces justificatives à la suite)' : ''}.\n\nMerci,\n${g.nom}`;
     formCourant().produit = aujourdhui(); modifier();
-    // Le partage du système joint le PDF (Mail, Outlook…) : Safari, Edge et Chrome le permettent sur la plupart des ordinateurs.
-    const fichier = new File([r.octets], r.nom, { type: 'application/pdf' });
-    if (navigator.canShare?.({ files: [fichier] })) {
-      try { await navigator.share({ files: [fichier], title: sujet, text: corps }); avis('Choisissez Mail ou Outlook : le PDF est joint.'); return; }
-      catch (x) { if (x.name === 'AbortError') return; }
-    }
-    // Sinon : un lien de courriel ne peut pas joindre de fichier. Le PDF est téléchargé; on le joint soi-même.
-    S.telecharger(new Blob([r.octets], { type: 'application/pdf' }), r.nom);
-    location.href = `mailto:${encodeURIComponent(g.courrielA)}?${g.courrielCc ? 'cc=' + encodeURIComponent(g.courrielCc) + '&' : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
-    alert(`Ce navigateur ne peut pas joindre le fichier lui-même.\n\nLe PDF « ${r.nom} » vient d’être enregistré dans vos Téléchargements : glissez-le dans le courriel qui s’ouvre (ou utilisez le trombone pour le joindre).`);
+    // Un courriel prêt à envoyer (.eml) : destinataires, objet, message et PDF joint. En l'ouvrant,
+    // le logiciel de courriel (Outlook, Mail…) l'affiche avec la pièce jointe.
+    const eml = courrielEML({ a: g.courrielA, cc: g.courrielCc, sujet, corps, fichiers: [{ nom: r.nom, type: 'application/pdf', octets: r.octets }] });
+    S.telecharger(new Blob([eml], { type: 'message/rfc822' }), sujet.replace(/[/\\:*?"<>|]/g, '-') + '.eml');
+    alert('Le courriel est prêt, avec le PDF joint.\n\nOuvrez le fichier « .eml » qui vient d’être téléchargé (en bas ou en haut de la fenêtre, ou dans Téléchargements) : votre logiciel de courriel l’ouvre avec les destinataires et le PDF.\n\n• Outlook : le courriel s’ouvre prêt à envoyer.\n• Mail (Mac) : choisissez Message › Envoyer de nouveau (Maj-Cmd-D) pour l’envoyer.');
   },
   exporter: async () => {
     await sauver();
@@ -618,6 +613,30 @@ function versJPEG(fichier) {
     im.onload = () => { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); c.toBlob(b => { URL.revokeObjectURL(u); ok(b); }, 'image/jpeg', 0.9); };
     im.onerror = () => ok(null); im.src = u;
   });
+}
+
+// ———————————————————————————————— Courriel prêt à envoyer (.eml)
+
+function b64(octets) {
+  let bin = ''; const t = 0x8000;
+  for (let i = 0; i < octets.length; i += t) bin += String.fromCharCode.apply(null, octets.subarray(i, i + t));
+  return btoa(bin).replace(/.{76}/g, '$&\r\n');
+}
+const motUTF8 = s => /^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + btoa(unescape(encodeURIComponent(s))) + '?=';
+
+function courrielEML({ a, cc, sujet, corps, fichiers }) {
+  const frontiere = 'gdt-' + uuid();
+  const liste = s => (s || '').split(/[;,]/).map(x => x.trim()).filter(Boolean).join(', ');
+  const entetes = [
+    'MIME-Version: 1.0', 'X-Unsent: 1', `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+    `To: ${liste(a)}`, ...(liste(cc) ? [`Cc: ${liste(cc)}`] : []),
+    `Subject: ${motUTF8(sujet)}`, `Content-Type: multipart/mixed; boundary="${frontiere}"`,
+  ];
+  const parties = [
+    `--${frontiere}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(new TextEncoder().encode(corps))}`,
+    ...fichiers.map(f => `--${frontiere}\r\nContent-Type: ${f.type}; name="${motUTF8(f.nom)}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename*=UTF-8''${encodeURIComponent(f.nom)}\r\n\r\n${b64(f.octets)}`),
+  ];
+  return entetes.join('\r\n') + '\r\n\r\n' + parties.join('\r\n') + `\r\n--${frontiere}--\r\n`;
 }
 
 // ———————————————————————————————— PDF et aperçu
