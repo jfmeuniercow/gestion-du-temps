@@ -288,9 +288,12 @@ function rendreFrais(f) {
       ${champ('Date', `<input type="date" data-ligne="${l.ligne}" data-champ="date" value="${l.date}">`)}
       ${champ('Nature de l’activité', `<input class="large" data-ligne="${l.ligne}" data-champ="nature" value="${e(l.nature)}" placeholder="ex. JPNFP, formation, rencontre…">`)}
       ${champ('Départ', `<input data-ligne="${l.ligne}" data-champ="depart" value="${e(l.depart)}" placeholder="Domicile, lieu de travail ou adresse">${lieux(l, 'depart')}`)}
+      ${(l.arrets || []).map((x, k) => champ(`Arrêt ${k + 1}`, `<input data-ligne="${l.ligne}" data-champ="arret" data-index="${k}" value="${e(x)}" placeholder="Adresse de l’arrêt">${lieux(l, 'arret:' + k)}<button class="lien" data-action="retirer-arret" data-ligne="${l.ligne}" data-index="${k}" aria-label="Retirer l’arrêt ${k + 1}">✕</button>`)).join('')}
+      <div class="ligne"><button class="lien" data-action="ajouter-arret" data-ligne="${l.ligne}">＋ Ajouter un arrêt intermédiaire</button><span></span></div>
       ${champ('Arrivée', `<input data-ligne="${l.ligne}" data-champ="arrivee" value="${e(l.arrivee)}" placeholder="Adresse ou nom du lieu">${lieux(l, 'arrivee')}`)}
       <div class="ligne"><button class="lien" data-action="calculer-trajet" data-ligne="${l.ligne}" ${etat.enCalcul ? 'disabled' : ''}>🗺 ${etat.enCalcul === l.ligne ? 'Calcul en cours…' : 'Calculer le kilométrage et la carte'}</button>
         <label class="droite"><input type="checkbox" data-ligne="${l.ligne}" data-champ="allerRetour" ${l.allerRetour ? 'checked' : ''}> Aller-retour</label></div>
+      ${etat.erreurTrajet?.[l.ligne] ? `<div class="avert" role="alert">${e(etat.erreurTrajet[l.ligne])}</div>` : ''}
       ${champ('Kilomètres', mont(l, 'km', 'km'))}
       ${champ('Coût du kilométrage', `<span data-calc="cout-${l.ligne}"></span>`)}
       ${champ('Nuitée', mont(l, 'nuitee', '$'))}
@@ -391,14 +394,18 @@ function saisir(el, fin) {
   }
   if (el.dataset.lieu && fin) {
     const l = brouillonFrais(f).find(x => x.ligne === el.dataset.ligne);
-    if (el.value) { l[el.dataset.lieu] = el.value; validerFrais(f); modifier(); rendre(); }
+    if (el.value) {
+      if (el.dataset.lieu.startsWith('arret:')) l.arrets[+el.dataset.lieu.slice(6)] = el.value; else l[el.dataset.lieu] = el.value;
+      validerFrais(f); modifier(); rendre();
+    }
     return;
   }
   const champ = el.dataset.champ; if (!champ) return;
   const v = el.type === 'checkbox' ? el.checked : el.value;
   if (el.dataset.ligne) {             // réclamation
     const l = brouillonFrais(f).find(x => x.ligne === el.dataset.ligne); if (!l) return;
-    if (['km'].includes(champ)) l.km = lireNombre(v);
+    if (champ === 'arret') l.arrets[+el.dataset.index] = v;
+    else if (['km'].includes(champ)) l.km = lireNombre(v);
     else if (['nuitee', 'dej', 'din', 'sou', 'autre'].includes(champ)) { l[champ] = centsDe(v); if (['dej', 'din', 'sou'].includes(champ)) delete l.repas; }
     else if (champ === 'allerRetour') {
       l.allerRetour = v;
@@ -501,18 +508,29 @@ const actions = {
     modifier(); rendre();
   },
   'calculer-trajet': async a => {
-    const f = formCourant(), l = brouillonFrais(f).find(x => x.ligne === a.dataset.ligne), g = G();
-    const adresse = s => s.trim().toLowerCase() === 'domicile' ? (g.adresseDomicile || s) : (s.trim().toLowerCase() === 'lieu de travail' ? (g.adresseTravail || s) : s);
-    if (/^domicile$/i.test(l.depart.trim()) && !g.adresseDomicile || /^lieu de travail$/i.test(l.depart.trim()) && !g.adresseTravail) return avis('Inscrivez cette adresse dans Réglages › Employé.');
+    const f = formCourant(), l = brouillonFrais(f).find(x => x.ligne === a.dataset.ligne);
+    etat.erreurTrajet ??= {}; delete etat.erreurTrajet[l.ligne];
+    const points = [l.depart, ...(l.arrets || []), l.arrivee].map(x => (x || '').trim()).filter(Boolean);
+    if (points.length < 2 || !l.depart.trim() || !l.arrivee.trim()) { etat.erreurTrajet[l.ligne] = 'Inscrivez le départ et l’arrivée.'; return rendre(); }
+    // « Domicile » et « Lieu de travail » : leur adresse (demandée une fois si elle manque, puis gardée dans les Réglages).
+    for (const [mot, cle, nom] of [['domicile', 'adresseDomicile', 'de votre domicile'], ['lieu de travail', 'adresseTravail', 'de votre lieu de travail']]) {
+      if (points.some(p => p.toLowerCase() === mot) && !G()[cle]) {
+        const x = prompt(`Adresse ${nom} (no, rue, ville) ?\nElle sera gardée dans Réglages › Adresses.`);
+        if (!x || !x.trim()) { etat.erreurTrajet[l.ligne] = `Inscrivez l’adresse ${nom} dans Réglages › Adresses pour calculer ce trajet.`; return rendre(); }
+        etat.donnees.reglages[cle] = x.trim(); modifier();
+      }
+    }
+    const g = G();
+    const adresse = s => s.toLowerCase() === 'domicile' ? g.adresseDomicile : (s.toLowerCase() === 'lieu de travail' ? g.adresseTravail : s);
     etat.enCalcul = l.ligne; rendre();
     try {
-      const r = await Carte.calculer(adresse(l.depart), adresse(l.arrivee), l.allerRetour);
+      const r = await Carte.calculer(points.map(adresse), l.allerRetour);
       l.km = r.km;
       const nom = uuid().slice(0, 8) + ' - Itinéraire.png';
       await S.ecrireFichier(nom, r.carte, true);
       l.pieces = [...(l.pieces || []), nom];
       validerFrais(f); modifier(); avis(`Trajet : ${nombre(r.km, 1)} km, carte jointe.`);
-    } catch (x) { avis(x.message); }
+    } catch (x) { etat.erreurTrajet[l.ligne] = x.message; }
     etat.enCalcul = null; rendre();
   },
   telecharger: async () => {
@@ -534,7 +552,7 @@ const actions = {
     }
     // Sinon : un lien de courriel ne peut pas joindre de fichier. Le PDF est téléchargé; on le joint soi-même.
     S.telecharger(new Blob([r.octets], { type: 'application/pdf' }), r.nom);
-    location.href = `mailto:${encodeURIComponent(g.courrielA)}?${g.courrielCc ? 'cc=' + encodeURIComponent(g.courrielCc) + '&' : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+    location.href = `mailto:${encodeURIComponent(g.courrielA)}?${g.courrielCc ? 'cc=' + encodeURIComponent(g.courrielCc) + '&' : ''}${g.courrielCci ? 'bcc=' + encodeURIComponent(g.courrielCci) + '&' : ''}subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
     alert(`Ce navigateur ne peut pas joindre le fichier lui-même.\n\nLe PDF « ${r.nom} » vient d’être enregistré dans vos Téléchargements : glissez-le dans le courriel qui s’ouvre (ou utilisez le trombone pour le joindre).`);
   },
   exporter: async () => {
@@ -551,6 +569,8 @@ const actions = {
   },
   'enregistrer-maintenant': async () => { await sauver(); avis('Enregistré.'); },
   'retrouver-pieces': () => retrouverPieces(),
+  'ajouter-arret': a => { const l = brouillonFrais(formCourant()).find(x => x.ligne === a.dataset.ligne); (l.arrets ??= []).push(''); modifier(); rendre(); },
+  'retirer-arret': a => { const f = formCourant(), l = brouillonFrais(f).find(x => x.ligne === a.dataset.ligne); l.arrets.splice(+a.dataset.index, 1); validerFrais(f); modifier(); rendre(); },
   importer: () => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/json,.json';
     i.onchange = async () => {
@@ -583,7 +603,7 @@ function ajouterLigne(f) {
   const j = aujourdhui();
   if (etat.volet === 'temps') R().travail.push({ id: uuid(), jour: j, debut: 480, fin: 540, pause: 0, minutes: 60, detail: '', formulaire: f.id });
   else if (etat.volet === 'absences') R().absences.push({ id: uuid(), debut: j, fin: j, motif: 'Vacances', detail: '', formulaire: f.id });
-  else brouillonFrais(f).push({ ligne: uuid(), date: j, nature: '', depart: '', arrivee: '', km: null, allerRetour: false, nuitee: null, dej: null, din: null, sou: null, repas: null, autreDetail: '', autre: null, pieces: [] });
+  else brouillonFrais(f).push({ ligne: uuid(), date: j, nature: '', depart: '', arrets: [], arrivee: '', km: null, allerRetour: false, nuitee: null, dej: null, din: null, sou: null, repas: null, autreDetail: '', autre: null, pieces: [] });
 }
 
 /** Une sauvegarde (de l'app Mac ou de la web app) ajoutée : les entrées inconnues s'ajoutent, les connues restent. */
@@ -593,7 +613,12 @@ function fusionner(d) {
     const ids = new Set(r[k].map(y => y.id));
     for (const y of x[k] || []) if (!ids.has(y.id)) { r[k].push(y); n++; }
   }
-  if (d.reglages) etat.donnees.reglages = { ...d.reglages, ...etat.donnees.reglages };
+  // Les réglages de la sauvegarde (employé, adresses, organisme, barème, banques, codes, courriels…)
+  // remplissent ceux qui manquent ici; ce qui est déjà inscrit reste.
+  for (const [k, v] of Object.entries(d.reglages || {})) {
+    const ici = etat.donnees.reglages[k];
+    if (v != null && v !== '' && (ici == null || ici === '')) etat.donnees.reglages[k] = v;
+  }
   etat.donnees.registre = C.ranger(r);
   return n;
 }
@@ -681,13 +706,13 @@ async function octets(blob) { return blob ? new Uint8Array(await blob.arrayBuffe
 async function produire(silence = false) {
   const f = formCourant(), g = G(); if (!f) return null;
   if (etat.volet === 'frais') validerFrais(f);
-  const lignes = C.lignesDe(R(), etat.volet, f.id);
+  const lignes = etat.volet === 'frais' ? brouillonFrais(f) : C.lignesDe(R(), etat.volet, f.id);
   if (!lignes.length) { if (!silence) avis('Le formulaire est vide. Complétez au moins une ligne.'); return null; }
   const noms = [];
   if (etat.volet === 'absences') for (const a of lignes) for (const p of a.pieces || []) if (!noms.includes(p)) noms.push(p);
   if (etat.volet === 'frais') for (const l of brouillonFrais(f)) for (const p of l.pieces || []) if (!noms.includes(p)) noms.push(p);
   const soldes = etat.volet === 'absences' ? C.compteurs(R(), g, anneeCourante()) : null;
-  const m = etat.volet === 'temps' ? P.modeleTemps(f, lignes, g) : etat.volet === 'absences' ? P.modeleAbsences(f, lignes, g, noms.length, soldes) : P.modeleFrais(f, lignes, g, noms.length);
+  const m = etat.volet === 'temps' ? P.modeleTemps(f, lignes, g) : etat.volet === 'absences' ? P.modeleAbsences(f, lignes, g, noms.length, soldes) : P.modeleFrais(f, null, g, noms.length, lignes);
   const annexes = [];
   const etatPieces = [];
   for (const n of noms) {
@@ -824,7 +849,7 @@ function rendreReglages(p) {
     <div class="carte"><h2>Barème des frais</h2>${m('maxDejeuner', 'Déjeuner (maximum)', '$')}${m('maxDiner', 'Dîner (maximum)', '$')}${m('maxSouper', 'Souper (maximum)', '$')}${m('tauxKm', 'Kilométrage', '$/km', true)}${m('nuiteeProches', 'Nuitée chez des proches', '$')}
       <p class="note">Un repas plus cher est remboursé au maximum. Vérifiez ces montants avec votre employeur : ce sont des exemples.</p></div>
     <div class="carte"><h2>Banques annuelles (compteurs)</h2>
-      ${j('droitVacances', 'Vacances')}${j('droitSansSolde', 'Vacances sans solde')}${j('droitMaladie', 'Maladie')}${j('droitForceMajeure', 'Force majeure')}${j('droitParentale', 'Responsabilité parentale')}
+      ${j('droitVacances', 'Vacances')}${j('droitSansSolde', 'Vacances sans solde')}${j('droitMaladie', 'Maladie')}${j('droitForceMajeure', 'Force majeure')}${j('droitParentale', 'Responsabilité parentale')}${j('droitMobile', 'Congés mobiles')}
       ${champ('Force majeure prise dans la banque de maladie', `<input type="checkbox" data-reglage="forceMajeureDansMaladie" data-type="booleen" ${g.forceMajeureDansMaladie ? 'checked' : ''}>`)}
       ${champ('Banque d’heures : solde de départ', `<input class="montant" data-reglage="soldeDepartHeures" data-type="heures" value="${g.soldeDepartHeures ? nombre(g.soldeDepartHeures / 60) : ''}" placeholder="0"><span class="unite">h</span>`)}
       <p class="note">Droit annuel en jours, par année scolaire. Laissez vide une banque que vous ne suivez pas. Le solde de départ est celui de la banque d’heures avant vos premières entrées.</p></div>
@@ -837,7 +862,7 @@ function rendreReglages(p) {
       <div class="ligne"><span>Image de signature</span><div class="droite">${g.aSignature ? '<span class="signature-apercu" id="sig-apercu"></span>' : ''}<button class="btn" data-action="importer-image" data-quoi="signature">${g.aSignature ? 'Remplacer' : 'Importer'}…</button></div></div>
       ${g.aSignature ? '<div class="ligne"><button class="lien" data-action="fond-blanc">Enlever le fond blanc</button><button class="lien" data-action="retirer-image" data-quoi="signature">Retirer la signature</button></div>' : ''}
       <p class="note">Apposée seulement quand vous cochez « Signer ».</p></div>
-    <div class="carte"><h2>Courriel</h2>${t('courrielA', 'À', 'adresse@exemple.ca')}${t('courrielCc', 'Cc')}<p class="note">Séparez les adresses par des virgules.</p></div>
+    <div class="carte"><h2>Courriel</h2>${t('courrielA', 'À', 'adresse@exemple.ca')}${t('courrielCc', 'Cc')}${t('courrielCci', 'Cci')}<p class="note">Séparez les adresses par des virgules.</p></div>
   </div>`;
   p.querySelectorAll('[data-reglage]').forEach(el => el.addEventListener('change', () => {
     const k = el.dataset.reglage, ty = el.dataset.type;

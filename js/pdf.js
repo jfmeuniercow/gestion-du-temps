@@ -24,12 +24,13 @@ function employe(r, corps) {
 
 const piecesTexte = n => n > 0 ? ` ${n} pièce${n > 1 ? 's' : ''} jointe${n > 1 ? 's' : ''} à la suite.` : '';
 
-export function modeleFrais(form, frais, r, pieces) {
-  const lignes = lignesFrais(frais), t = totauxFrais(lignes, r);
+export function modeleFrais(form, frais, r, pieces, lignesSaisies = null) {
+  // Les lignes telles que saisies (même incomplètes) pour l'aperçu, sinon celles du registre.
+  const lignes = lignesSaisies || lignesFrais(frais), t = totauxFrais(lignes, r);
   const d = s => s ? s + ' $' : '';
   const code = c => c || '—';
   return {
-    titre: 'Feuille de dépenses', periode: periodeTexte(frais.map(f => f.jour), false), employe: employe(r, false),
+    titre: 'Feuille de dépenses', periode: periodeTexte(lignes.map(l => l.date).filter(Boolean), false), employe: employe(r, false),
     colonnes: [['Date', 62], ['Activité', 172], ['Déplacement', 150], ['Km', 44, 1], ['Kilométrage', 64, 1], ['Repas', 56, 1], ['Nuitée', 58, 1], ['Autres', 56, 1], ['Total', 66, 1]],
     lignes: lignes.map(l => [l.date, l.nature, trajetTexte(l), l.km ? nombre(l.km, 1) : '', d(argent(kmCents(l, r) || null)),
       d(argent(repasLigne(l, r) || null)), d(argent(l.nuitee || null)), d(argent(l.autre || null)), d(argent(totalLigne(l, r) || null))]),

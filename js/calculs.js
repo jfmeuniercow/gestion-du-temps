@@ -9,12 +9,12 @@ export const REGLAGES_DEFAUT = {
   nom: '', matricule: '', corps: '', fonction: '', lieu: '', service: '',
   adresseDomicile: '', adresseTravail: '',
   organisme: '', adresseOrganisme: '', superieur: '',
-  courrielA: '', courrielCc: '',
+  courrielA: '', courrielCc: '', courrielCci: '',
   journeeMinutes: 420, debutAnnee: 7,
   maxDejeuner: 2500, maxDiner: 3500, maxSouper: 5500, tauxKm: 0.64, nuiteeProches: 4000,
   codeKilometrage: '', codeDeplacement: '', codeNuitee: '', codeAutres: '',
   // Banques annuelles (jours; vide = non suivie) et banque d'heures.
-  droitVacances: 20, droitSansSolde: null, droitMaladie: null, droitForceMajeure: null, droitParentale: null,
+  droitVacances: 20, droitSansSolde: null, droitMaladie: null, droitForceMajeure: null, droitParentale: null, droitMobile: null,
   forceMajeureDansMaladie: false, soldeDepartHeures: 0,
 };
 
@@ -115,7 +115,7 @@ export const heuresDec = m => m === 0 ? '' : nombre(m / 60);
 
 // ———————————————————————————————— Absences
 
-export const TYPES_ABSENCE = ['Vacances', 'Vacances sans solde', 'Maladie', 'Force majeure', 'Responsabilité parentale',
+export const TYPES_ABSENCE = ['Vacances', 'Vacances sans solde', 'Maladie', 'Force majeure', 'Responsabilité parentale', 'Congé mobile',
   'Congé de maternité', 'Congé parental', 'Invalidité de courte durée', 'Invalidité de longue durée'];
 
 const sansAccent = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -161,11 +161,13 @@ export function lignesFrais(frais) {
     groupes.get(cle).push(f);
   }
   return [...groupes.entries()].map(([cle, g]) => {
-    const l = { ligne: cle, date: g[0].jour, nature: g[0].detail || '', depart: '', arrivee: '', km: null, allerRetour: false,
+    const l = { ligne: cle, date: g[0].jour, nature: g[0].detail || '', depart: '', arrets: [], arrivee: '', km: null, allerRetour: false,
       nuitee: null, dej: null, din: null, sou: null, repas: null, autreDetail: '', autre: null, pieces: [] };
     for (const f of g) {
       if (f.categorie === 'Kilométrage') {
-        l.depart = f.origine || ''; l.arrivee = f.destination || ''; l.km = f.km ?? null; l.allerRetour = !!f.allerRetour;
+        // Les arrêts intermédiaires sont gardés dans la destination : « Arrêt → Arrivée » (comme l'app Mac).
+        const bouts = (f.destination || '').split(' → ').filter(Boolean);
+        l.depart = f.origine || ''; l.arrivee = bouts.pop() || ''; l.arrets = bouts; l.km = f.km ?? null; l.allerRetour = !!f.allerRetour;
       } else if (f.categorie === 'Hébergement') l.nuitee = f.cents;
       else if (f.categorie === 'Repas') {
         l.repas = f.cents;
@@ -204,7 +206,7 @@ export function totauxFrais(lignes, r) {
   return t;
 }
 
-export const trajetTexte = l => [l.depart, l.arrivee].filter(Boolean).join(' → ') + (l.allerRetour && (l.depart || l.arrivee) ? ' (aller-retour)' : '');
+export const trajetTexte = l => [l.depart, ...(l.arrets || []), l.arrivee].filter(Boolean).join(' → ') + (l.allerRetour && (l.depart || l.arrivee) ? ' (aller-retour)' : '');
 
 /** Les lignes de la feuille → les dépenses enregistrées (même format que l'app Mac). */
 export function fraisDeLignes(lignes, formulaire, r) {
@@ -216,7 +218,7 @@ export function fraisDeLignes(lignes, formulaire, r) {
     if (l.km > 0) {
       if (!l.depart) throw new Error(`Ligne ${n + 1} : inscris le départ du déplacement.`);
       out.push({ ...base, id: uuid(), categorie: 'Kilométrage', cents: centsKm(l.km, r.tauxKm), km: l.km, taux: r.tauxKm,
-        justificatif: '', origine: l.depart, destination: l.arrivee || undefined, allerRetour: l.allerRetour || undefined });
+        justificatif: '', origine: l.depart, destination: [...(l.arrets || []), l.arrivee].filter(Boolean).join(' → ') || undefined, allerRetour: l.allerRetour || undefined });
       une = true;
     }
     if (l.nuitee > 0) { out.push({ ...base, id: uuid(), categorie: 'Hébergement', cents: l.nuitee, justificatif: '' }); une = true; }
@@ -282,6 +284,7 @@ export function compteurs(r, g, annee) {
   const absAnnee = r.absences.filter(a => dans(a.debut));
   const type = a => {
     const l = libelleAbsence(a), m = a.motif;
+    if (sansAccent(l).includes('conge mobile')) return 'mobile';
     if (m === 'Vacances sans solde') return 'sansSolde';
     if (m === 'Vacances') return 'vacances';
     if (m === 'Force majeure' || sansAccent(l).includes('force majeur')) return 'forceMajeure';
@@ -301,6 +304,7 @@ export function compteurs(r, g, annee) {
     banque('maladie', g.droitMaladie, g.forceMajeureDansMaladie ? 'Maladie (et force majeure)' : 'Maladie'),
     ...(g.forceMajeureDansMaladie ? [] : [banque('forceMajeure', g.droitForceMajeure, 'Force majeure')]),
     banque('parentale', g.droitParentale, 'Responsabilité parentale'),
+    banque('mobile', g.droitMobile, 'Congés mobiles'),
   ];
   return { bornes: [d, f], heures, jours };
 }
