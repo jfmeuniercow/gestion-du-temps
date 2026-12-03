@@ -146,6 +146,7 @@ function rendreAccueil(p) {
       <button class="btn" data-action="commencer">Commencer dans ce navigateur</button>
       <button class="btn" data-action="importer">Importer une sauvegarde…</button>
     </div>
+    <p><a class="btn" href="https://github.com/jfmeuniercow/gestion-du-temps/releases/latest/download/Gestion-du-temps-Mac.zip">  Télécharger l’app Mac</a> <span class="note">macOS 14 ou plus récent · signée et vérifiée par Apple · mêmes sauvegardes que la web app</span></p>
     <p class="note">Vos données restent sur votre ordinateur : dans le dossier que vous choisissez${S.dossierPossible ? '' : ' (non offert par ce navigateur; utilisez Chrome ou Edge pour cela)'} et dans ce navigateur. Rien n’est envoyé sur Internet, sauf les deux adresses d’un trajet quand vous demandez de calculer le kilométrage.</p>
   </div>`;
 }
@@ -916,6 +917,10 @@ function rendreDonnees(p) {
       <p class="note">La sauvegarde (un fichier .json, pièces jointes comprises) s’ouvre aussi avec l’app Mac « Gestion du temps » (Importer une sauvegarde), et inversement.</p>
       <p><button class="btn" data-action="retrouver-pieces">Retrouver des pièces jointes manquantes…</button></p>
       <p class="note">Pour des pièces venues d’une ancienne sauvegarde de l’app Mac : choisissez-les dans son dossier « Pièces justificatives ». L’app Mac (version 0.13.4 et suivantes) les met maintenant dans la sauvegarde.</p></div>
+    <div class="carte"><h2>App Mac</h2>
+      <p>La même application, installée sur votre Mac (macOS 14 ou plus récent). Elle peut aussi remplir les formulaires PDF fournis par l’employeur.</p>
+      <p><a class="btn principal" href="https://github.com/jfmeuniercow/gestion-du-temps/releases/latest/download/Gestion-du-temps-Mac.zip">  Télécharger l’app Mac</a></p>
+      <p class="note">Décompressez le fichier, glissez « Gestion du temps » dans Applications et ouvrez-la. Pour y transférer vos données : Exporter une sauvegarde ici, puis Sauvegardes › Importer dans l’app Mac.</p></div>
     <div class="carte"><h2>Contenu</h2>
       ${champ('Formulaires', r.formulaires.length)}${champ('Heures de temps compensatoire', r.travail.length)}${champ('Absences', r.absences.length)}${champ('Dépenses', r.frais.length)}</div>
   </div>`;

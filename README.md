@@ -4,6 +4,8 @@ Temps compensatoire, absences et réclamations de frais : on inscrit ses lignes,
 
 **Ouvrir l’application :** https://jfmeuniercow.github.io/gestion-du-temps/
 
+**App Mac** (macOS 14+, signée et notarisée) : [télécharger](https://github.com/jfmeuniercow/gestion-du-temps/releases/latest/download/Gestion-du-temps-Mac.zip) — décompressez, glissez dans Applications.
+
 ## Vos données restent sur votre ordinateur
 
 - Dans **Chrome** ou **Edge** : choisissez un dossier de votre ordinateur. L’application y enregistre automatiquement `gestion-du-temps.json` et le dossier `Pièces justificatives`. Au retour, elle rouvre ce dossier d’un clic.

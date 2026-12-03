@@ -33,6 +33,8 @@ nav button[aria-current="page"] { background: var(--accent-clair); font-weight: 
 #etat-dossier .btn { justify-content: center; margin-top: 6px; }
 .btn.large { width: 100%; }
 .nav-nom { font-size: 12.5px; }
+.telecharger-mac { display: block; margin: 10px 8px 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--trait); background: var(--champ); color: var(--texte); text-decoration: none; font-size: 13px; font-weight: 600; text-align: center; }
+.telecharger-mac:hover { border-color: var(--accent); }
 .logo-recit { margin: 10px 8px 2px; background: #fff; border-radius: 10px; padding: 8px 10px; display: flex; justify-content: center; }
 .logo-recit img { display: block; height: auto; max-width: 100%; }
 .etat-ok { color: #2e9d5b; font-weight: 600; }
